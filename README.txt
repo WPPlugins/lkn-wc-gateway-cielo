@@ -3,8 +3,8 @@ Contributors: linknacional
 Donate link: https://www.linknacional.com.br/wordpress/plugins/
 Tags: woocommerce, invoice, payment, paymethod, card, credit, debit
 Requires at least: 5.7
-Tested up to: 6.0
-Stable tag: 1.2.0
+Tested up to: 6.1
+Stable tag: 1.3.0
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -15,7 +15,7 @@ Payment Gateway for Cielo API on WooCommerce.
 
 **Dependencies**
 
-Payment Gateway for Cielo API on WooCommerce plugin is dependent on WooCommerce plugin, please make sure WooCommerce is installed and properly configured before starting Payment Gateway for Cielo API on WooCommerce installation.
+<a href="https://www.linknacional.com.br/wordpress/woocommerce/cielo/">Payment Gateway for Cielo API on WooCommerce</a> plugin is dependent on WooCommerce plugin, please make sure WooCommerce is installed and properly configured before starting Payment Gateway for Cielo API on WooCommerce installation.
 
 **User instructions**
 
@@ -71,6 +71,11 @@ Payment Gateway for Cielo API on WooCommerce plugin is dependent on WooCommerce 
 4. Debit card front page with payment fields.
 
 == Changelog ==
+
+= 1.3.0 =
+* Field mask library refactor;
+* Implemented preparation for interest recognition;
+* Implemented warnings area on the front-end.
 
 = 1.2.0 =
 * Implemented BIN filter;
