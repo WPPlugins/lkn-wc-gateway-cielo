@@ -1,3 +1,7 @@
+# 1.4.0
+* Adicionada configuração de valor mínimo de parcela;
+* Melhoria no carregamento de scripts.
+
 # 1.3.1
 * Otimização de carregamento de script;
 * Removido carregamento de script desnecessário.
