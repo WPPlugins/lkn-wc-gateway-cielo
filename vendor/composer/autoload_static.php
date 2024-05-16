@@ -22,10 +22,6 @@ class ComposerStaticInit57dc47e6c860d961a26cb0bdbf6f20e0
 
     public static $classMap = array (
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
-        'Lkn\\WCCieloPaymentGateway\\Includes\\LknIntegrationRedeForWoocommerceWcCieloCreditBlocks' => __DIR__ . '/../..' . '/includes/LknIntegrationRedeForWoocommerceWcCieloCreditBlocks.php',
-        'Lkn\\WCCieloPaymentGateway\\Includes\\LknIntegrationRedeForWoocommerceWcCieloDebitBlocks' => __DIR__ . '/../..' . '/includes/LknIntegrationRedeForWoocommerceWcCieloDebitBlocks.php',
-        'Lkn\\WCCieloPaymentGateway\\Includes\\LknWCGatewayCieloCredit' => __DIR__ . '/../..' . '/includes/LknWCGatewayCieloCredit.php',
-        'Lkn\\WCCieloPaymentGateway\\Includes\\LknWCGatewayCieloDebit' => __DIR__ . '/../..' . '/includes/LknWCGatewayCieloDebit.php',
     );
 
     public static function getInitializer(ClassLoader $loader)

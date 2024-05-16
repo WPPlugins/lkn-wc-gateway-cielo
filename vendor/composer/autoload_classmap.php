@@ -7,8 +7,4 @@ $baseDir = dirname($vendorDir);
 
 return array(
     'Composer\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',
-    'Lkn\\WCCieloPaymentGateway\\Includes\\LknIntegrationRedeForWoocommerceWcCieloCreditBlocks' => $baseDir . '/includes/LknIntegrationRedeForWoocommerceWcCieloCreditBlocks.php',
-    'Lkn\\WCCieloPaymentGateway\\Includes\\LknIntegrationRedeForWoocommerceWcCieloDebitBlocks' => $baseDir . '/includes/LknIntegrationRedeForWoocommerceWcCieloDebitBlocks.php',
-    'Lkn\\WCCieloPaymentGateway\\Includes\\LknWCGatewayCieloCredit' => $baseDir . '/includes/LknWCGatewayCieloCredit.php',
-    'Lkn\\WCCieloPaymentGateway\\Includes\\LknWCGatewayCieloDebit' => $baseDir . '/includes/LknWCGatewayCieloDebit.php',
 );
