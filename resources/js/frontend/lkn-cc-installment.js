@@ -22,7 +22,7 @@
     }
 
     // Remove installment options and repopulate installments
-    if (lknInstallmentSelect) {
+    if (lknInstallmentSelect && lknTotal) {
       const amount = parseFloat(lknTotal.value)
       for (let c = 1; c < lknInstallmentSelect.childNodes.length; c + 2) {
         const childNode = lknInstallmentSelect.childNodes[c]

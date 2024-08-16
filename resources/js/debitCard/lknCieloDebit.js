@@ -1,14 +1,47 @@
-const settingsDebitCard = window.wc.wcSettings.getSetting('lkn_cielo_debit_data', {})
-const labelDebitCard = window.wp.htmlEntities.decodeEntities(settingsDebitCard.title)
-const accessToken = window.wp.htmlEntities.decodeEntities(settingsDebitCard.accessToken)
-const url = window.wp.htmlEntities.decodeEntities(settingsDebitCard.url)
-const totalCart = window.wp.htmlEntities.decodeEntities(settingsDebitCard.totalCart)
-const orderNumber = window.wp.htmlEntities.decodeEntities(settingsDebitCard.orderNumber)
-const dirScript3DS = window.wp.htmlEntities.decodeEntities(settingsDebitCard.dirScript3DS)
-const dirScriptConfig3DS = window.wp.htmlEntities.decodeEntities(settingsDebitCard.dirScriptConfig3DS)
-const translationsDebit = settingsDebitCard.translations
-const nonceCieloDebit = settingsDebitCard.nonceCieloDebit
-const Content_cieloDebit = props => {
+const lknDCsettingsCielo = window.wc.wcSettings.getSetting('lkn_cielo_debit_data', {})
+const lknDCLabelCielo = window.wp.htmlEntities.decodeEntities(lknDCsettingsCielo.title)
+const lknDCAccessTokenCielo = window.wp.htmlEntities.decodeEntities(lknDCsettingsCielo.accessToken)
+const lknDCActiveInstallmentCielo = window.wp.htmlEntities.decodeEntities(lknDCsettingsCielo.activeInstallment)
+const lknDCUrlCielo = window.wp.htmlEntities.decodeEntities(lknDCsettingsCielo.url)
+const lknDCTotalCartCielo = window.wp.htmlEntities.decodeEntities(lknDCsettingsCielo.totalCart)
+const lknDCOrderNumberCielo = window.wp.htmlEntities.decodeEntities(lknDCsettingsCielo.orderNumber)
+const lknDCDirScript3DSCielo = window.wp.htmlEntities.decodeEntities(lknDCsettingsCielo.dirScript3DS)
+const lknDCInstallmentLimitCielo = window.wp.htmlEntities.decodeEntities(lknDCsettingsCielo.installmentLimit)
+const lknDCDirScriptConfig3DSCielo = window.wp.htmlEntities.decodeEntities(lknDCsettingsCielo.dirScriptConfig3DS)
+const lknDCTranslationsDebitCielo = lknDCsettingsCielo.translations
+const lknDCNonceCieloDebit = lknDCsettingsCielo.nonceCieloDebit
+const lknDCTranslationsCielo = lknDCsettingsCielo.translations
+const lknDCHideCheckoutButton = () => {
+  const lknDCElement = document.querySelectorAll('.wc-block-components-checkout-place-order-button')
+  if (lknDCElement && lknDCElement[0]) {
+    lknDCElement[0].style.display = 'none'
+  }
+}
+const lknDCInitCieloPaymentForm = () => {
+  document.addEventListener('DOMContentLoaded', lknDCHideCheckoutButton)
+  lknDCHideCheckoutButton()
+
+  // Load Cielo 3DS BpMPI Script
+  const scriptUrlBpmpi = lknDCDirScript3DSCielo
+  const existingScriptBpmpi = document.querySelector(`script[src="${scriptUrlBpmpi}"]`)
+  if (!existingScriptBpmpi) {
+    const scriptBpmpi = document.createElement('script')
+    scriptBpmpi.src = scriptUrlBpmpi
+    scriptBpmpi.async = true
+    document.body.appendChild(scriptBpmpi)
+  }
+
+  // Load Cielo 3DS Config Script
+  const scriptUrl = lknDCDirScriptConfig3DSCielo
+  const existingScript = document.querySelector(`script[src="${scriptUrl}"]`)
+  if (!existingScript) {
+    const script = document.createElement('script')
+    script.src = scriptUrl
+    script.async = true
+    document.body.appendChild(script)
+  }
+}
+const lknDCContentCielo = props => {
   const wcComponents = window.wc.blocksComponents
   const {
     eventRegistration,
@@ -17,18 +50,31 @@ const Content_cieloDebit = props => {
   const {
     onPaymentSetup
   } = eventRegistration
+  const [options, setOptions] = window.wp.element.useState([])
+  const [cardBinState, setCardBinState] = window.wp.element.useState(0)
+  const [cardTypeOptions, setCardTypeOptions] = window.wp.element.useState([{
+    key: 'Credit',
+    label: lknDCTranslationsCielo.creditCard
+  }, {
+    key: 'Debit',
+    label: lknDCTranslationsCielo.debitCard
+  }])
   const [debitObject, setdebitObject] = window.wp.element.useState({
     lkn_dc_cardholder_name: '',
     lkn_dcno: '',
     lkn_dc_expdate: '',
-    lkn_dc_cvc: ''
+    lkn_dc_cvc: '',
+    lkn_cc_installments: '1',
+    // Definir padrão como 1 parcela
+    lkn_cc_type: 'Credit'
   })
   const formatDebitCardNumber = value => {
-    if (value?.length > 24) return debitObject.lkn_dcno
+    let _cleanedValue$replace
+    if ((value === null || value === void 0 ? void 0 : value.length) > 24) return debitObject.lkn_dcno
     // Remove caracteres não numéricos
-    const cleanedValue = value?.replace(/\D/g, '')
+    const cleanedValue = value === null || value === void 0 ? void 0 : value.replace(/\D/g, '')
     // Adiciona espaços a cada quatro dígitos
-    const formattedValue = cleanedValue?.replace(/(.{4})/g, '$1 ')?.trim()
+    const formattedValue = cleanedValue === null || cleanedValue === void 0 || (_cleanedValue$replace = cleanedValue.replace(/(.{4})/g, '$1 ')) === null || _cleanedValue$replace === void 0 ? void 0 : _cleanedValue$replace.trim()
     return formattedValue
   }
   const updatedebitObject = (key, value) => {
@@ -48,11 +94,11 @@ const Content_cieloDebit = props => {
         if (!isValidDate) {
           // Remove caracteres não numéricos
           const cleanedValue = value?.replace(/\D/g, '')
-          let formattedValue = cleanedValue?.replace(/^(.{2})/, '$1 / ')?.trim()
+          let formattedValue = cleanedValue?.replace(/^(.{2})(.{2})$/, '$1 / $2')
 
-          // Se o tamanho da string for 5, remove o espaço e a barra adicionados anteriormente
-          if (formattedValue.length === 4) {
-            formattedValue = formattedValue.replace(/\s\//, '')
+          // Se o tamanho da string for 6 (MMYYYY), formate para MM / YY
+          if (cleanedValue.length === 6) {
+            formattedValue = cleanedValue?.replace(/^(.{2})(.{2})(.{2})$/, '$1 / $3')
           }
 
           // Atualiza o estado
@@ -64,6 +110,60 @@ const Content_cieloDebit = props => {
         return
       case 'lkn_dc_cvc':
         if (value.length > 8) return
+      case 'lkn_dcno':
+        if (value.length > 7) {
+          const cardBin = value.replace(' ', '').substring(0, 6)
+          const url = window.location.origin + '/wp-json/lknWCGatewayCielo/checkCard?cardbin=' + cardBin
+          if (cardBin !== cardBinState) {
+            setCardBinState(cardBin) // Mova o setCardBinState para antes da requisição
+
+            fetch(url, {
+              method: 'GET',
+              headers: {
+                Accept: 'application/json'
+              }
+            }).then(response => {
+              if (!response.ok) {
+                throw new Error('Network response was not ok ' + response.statusText)
+              }
+              return response.json()
+            }).then(data => {
+              if (data.CardType == 'Crédito') {
+                setCardTypeOptions([{
+                  key: 'Credit',
+                  label: lknDCTranslationsCielo.creditCard
+                }])
+                setdebitObject(prevState => ({
+                  ...prevState,
+                  lkn_cc_type: 'Credit'
+                }))
+              } else if (data.CardType == 'Débito') {
+                setCardTypeOptions([{
+                  key: 'Debit',
+                  label: lknDCTranslationsCielo.debitCard
+                }])
+                setdebitObject(prevState => ({
+                  ...prevState,
+                  lkn_cc_type: 'Debit'
+                }))
+              } else {
+                setCardTypeOptions([{
+                  key: 'Credit',
+                  label: lknDCTranslationsCielo.creditCard
+                }, {
+                  key: 'Debit',
+                  label: lknDCTranslationsCielo.debitCard
+                }])
+              }
+            }).catch(error => {
+              console.error('Erro:', error)
+            })
+          }
+          setdebitObject(prevState => ({
+            ...prevState,
+            lkn_dcno: value
+          }))
+        }
         break
       default:
         break
@@ -74,91 +174,80 @@ const Content_cieloDebit = props => {
     })
   }
   window.wp.element.useEffect(() => {
-    const elemento = document.querySelectorAll('.wc-block-components-checkout-place-order-button')[0]
-    elemento.style.display = 'none'
-    return () => {
-      elemento.style.display = ''
+    const lknDCElement = document.querySelectorAll('.wc-block-components-checkout-place-order-button')
+    if (lknDCElement && lknDCElement[0]) {
+      // Hides the checkout button on cielo debit select
+      lknDCElement[0].style.display = 'none'
+
+      // Shows the checkout button on payment change
+      return () => {
+        lknDCElement[0].style.display = ''
+      }
     }
   })
-  window.wp.element.useEffect(() => {
-    const scriptUrl = dirScript3DS
-    const existingScript = document.querySelector(`script[src="${scriptUrl}"]`)
-    if (!existingScript) {
-      const script = document.createElement('script')
-      script.src = scriptUrl
-      script.async = true
-      document.body.appendChild(script)
-    }
-  }, [])
-  window.wp.element.useEffect(() => {
-    const scriptUrl = dirScriptConfig3DS
-    const existingScript = document.querySelector(`script[src="${scriptUrl}"]`)
-    if (!existingScript) {
-      const script = document.createElement('script')
-      script.src = scriptUrl
-      script.async = true
-      document.body.appendChild(script)
-    }
-  }, [])
   const handleButtonClick = () => {
     // Verifica se todos os campos do debitObject estão preenchidos
     const allFieldsFilled = Object.values(debitObject).every(field => field.trim() !== '')
 
-    // Seleciona os elementos dos campos de entrada
+    // Seleciona os lknDCElements dos campos de entrada
     const cardNumberInput = document.getElementById('lkn_dcno')
     const expDateInput = document.getElementById('lkn_dc_expdate')
     const cvvInput = document.getElementById('lkn_dc_cvc')
     const cardHolder = document.getElementById('lkn_dc_cardholder_name')
 
     // Remove classes de erro e mensagens de validação existentes
-    cardNumberInput?.classList.remove('has-error')
-    expDateInput?.classList.remove('has-error')
-    cvvInput?.classList.remove('has-error')
-    cardHolder?.classList.remove('has-error')
+    cardNumberInput === null || cardNumberInput === void 0 || cardNumberInput.classList.remove('has-error')
+    expDateInput === null || expDateInput === void 0 || expDateInput.classList.remove('has-error')
+    cvvInput === null || cvvInput === void 0 || cvvInput.classList.remove('has-error')
+    cardHolder === null || cardHolder === void 0 || cardHolder.classList.remove('has-error')
     if (allFieldsFilled) {
-      lknProccessButton()
+      lknDCProccessButton()
     } else {
       // Adiciona classes de erro aos campos vazios
       if (debitObject.lkn_dc_cardholder_name.trim() === '') {
-        const parentDiv = cardHolder?.parentElement
-        parentDiv?.classList.add('has-error')
+        const parentDiv = cardHolder === null || cardHolder === void 0 ? void 0 : cardHolder.parentElement
+        parentDiv === null || parentDiv === void 0 || parentDiv.classList.add('has-error')
       }
       if (debitObject.lkn_dcno.trim() === '') {
-        const parentDiv = cardNumberInput?.parentElement
-        parentDiv?.classList.add('has-error')
+        const parentDiv = cardNumberInput === null || cardNumberInput === void 0 ? void 0 : cardNumberInput.parentElement
+        parentDiv === null || parentDiv === void 0 || parentDiv.classList.add('has-error')
       }
       if (debitObject.lkn_dc_expdate.trim() === '') {
-        const parentDiv = expDateInput?.parentElement
-        parentDiv?.classList.add('has-error')
+        const parentDiv = expDateInput === null || expDateInput === void 0 ? void 0 : expDateInput.parentElement
+        parentDiv === null || parentDiv === void 0 || parentDiv.classList.add('has-error')
       }
       if (debitObject.lkn_dc_cvc.trim() === '') {
-        const parentDiv = cvvInput?.parentElement
-        parentDiv?.classList.add('has-error')
+        const parentDiv = cvvInput === null || cvvInput === void 0 ? void 0 : cvvInput.parentElement
+        parentDiv === null || parentDiv === void 0 || parentDiv.classList.add('has-error')
       }
     }
   }
   window.wp.element.useEffect(() => {
+    lknDCInitCieloPaymentForm()
     const unsubscribe = onPaymentSetup(async () => {
       const Button3dsEnviar = document.querySelectorAll('.wc-block-components-checkout-place-order-button')[0].closest('form')
-      const paymentCavv = Button3dsEnviar?.getAttribute('data-payment-cavv')
-      const paymentEci = Button3dsEnviar?.getAttribute('data-payment-eci')
-      const paymentReferenceId = Button3dsEnviar?.getAttribute('data-payment-ref_id')
-      const paymentVersion = Button3dsEnviar?.getAttribute('data-payment-version')
-      const paymentXid = Button3dsEnviar?.getAttribute('data-payment-xid')
+      const paymentCavv = Button3dsEnviar === null || Button3dsEnviar === void 0 ? void 0 : Button3dsEnviar.getAttribute('data-payment-cavv')
+      const paymentEci = Button3dsEnviar === null || Button3dsEnviar === void 0 ? void 0 : Button3dsEnviar.getAttribute('data-payment-eci')
+      const paymentReferenceId = Button3dsEnviar === null || Button3dsEnviar === void 0 ? void 0 : Button3dsEnviar.getAttribute('data-payment-ref_id')
+      const paymentVersion = Button3dsEnviar === null || Button3dsEnviar === void 0 ? void 0 : Button3dsEnviar.getAttribute('data-payment-version')
+      const paymentXid = Button3dsEnviar === null || Button3dsEnviar === void 0 ? void 0 : Button3dsEnviar.getAttribute('data-payment-xid')
       return {
         type: emitResponse.responseTypes.SUCCESS,
         meta: {
           paymentMethodData: {
+            // TODO Corrigir campos faltando
             lkn_dcno: debitObject.lkn_dcno,
             lkn_dc_cardholder_name: debitObject.lkn_dc_cardholder_name,
             lkn_dc_expdate: debitObject.lkn_dc_expdate,
             lkn_dc_cvc: debitObject.lkn_dc_cvc,
-            nonce_lkn_cielo_debit: nonceCieloDebit,
+            nonce_lkn_cielo_debit: lknDCNonceCieloDebit,
             lkn_cielo_3ds_cavv: paymentCavv,
             lkn_cielo_3ds_eci: paymentEci,
             lkn_cielo_3ds_ref_id: paymentReferenceId,
             lkn_cielo_3ds_version: paymentVersion,
-            lkn_cielo_3ds_xid: paymentXid
+            lkn_cielo_3ds_xid: paymentXid,
+            lkn_cc_installments: debitObject.lkn_cc_installments,
+            lkn_cc_type: debitObject.lkn_cc_type
           }
         }
       }
@@ -169,9 +258,36 @@ const Content_cieloDebit = props => {
       unsubscribe()
     }
   }, [debitObject, emitResponse.responseTypes.ERROR, emitResponse.responseTypes.SUCCESS, onPaymentSetup])
+  window.wp.element.useEffect(() => {
+    const installmentMin = 5
+    // Verifica se 'lknCCActiveInstallmentCielo' é 'yes' e o valor total é maior que 10
+    if (lknDCActiveInstallmentCielo === 'yes' && lknDCTotalCartCielo > 10) {
+      const maxInstallments = lknDCInstallmentLimitCielo // Limita o parcelamento até 12 vezes, deixei fixo para teste
+
+      for (let index = 1; index <= maxInstallments; index++) {
+        const installmentAmount = (lknDCTotalCartCielo / index).toLocaleString('pt-BR', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        })
+        const nextInstallmentAmount = lknDCTotalCartCielo / index
+        if (nextInstallmentAmount < installmentMin) {
+          break
+        }
+        setOptions(prevOptions => [...prevOptions, {
+          key: index,
+          label: `${index}x de R$ ${installmentAmount} sem juros`
+        }])
+      }
+    } else {
+      setOptions(prevOptions => [...prevOptions, {
+        key: '1',
+        label: `1x de R$ ${lknDCTotalCartCielo} (à vista)`
+      }])
+    }
+  }, [])
   return /* #__PURE__ */React.createElement(React.Fragment, null, /* #__PURE__ */React.createElement('div', null, /* #__PURE__ */React.createElement('h4', null, 'Pagamento processado pela Cielo API 3.0')), /* #__PURE__ */React.createElement(wcComponents.TextInput, {
     id: 'lkn_dc_cardholder_name',
-    label: translations.cardHolder,
+    label: lknDCTranslationsDebitCielo.cardHolder,
     value: debitObject.lkn_dc_cardholder_name,
     onChange: value => {
       updatedebitObject('lkn_dc_cardholder_name', value)
@@ -179,7 +295,7 @@ const Content_cieloDebit = props => {
     required: true
   }), /* #__PURE__ */React.createElement(wcComponents.TextInput, {
     id: 'lkn_dcno',
-    label: translationsDebit.cardNumber,
+    label: lknDCTranslationsDebitCielo.cardNumber,
     value: debitObject.lkn_dcno,
     onChange: value => {
       updatedebitObject('lkn_dcno', formatDebitCardNumber(value))
@@ -187,7 +303,7 @@ const Content_cieloDebit = props => {
     required: true
   }), /* #__PURE__ */React.createElement(wcComponents.TextInput, {
     id: 'lkn_dc_expdate',
-    label: translationsDebit.cardExpiryDate,
+    label: lknDCTranslationsDebitCielo.cardExpiryDate,
     value: debitObject.lkn_dc_expdate,
     onChange: value => {
       updatedebitObject('lkn_dc_expdate', value)
@@ -195,12 +311,36 @@ const Content_cieloDebit = props => {
     required: true
   }), /* #__PURE__ */React.createElement(wcComponents.TextInput, {
     id: 'lkn_dc_cvc',
-    label: translationsDebit.securityCode,
+    label: lknDCTranslationsDebitCielo.securityCode,
     value: debitObject.lkn_dc_cvc,
     onChange: value => {
       updatedebitObject('lkn_dc_cvc', value)
     },
     required: true
+  }), /* #__PURE__ */React.createElement('div', {
+    style: {
+      marginBottom: '30px'
+    }
+  }), /* #__PURE__ */React.createElement(wcComponents.SortSelect, {
+    id: 'lkn_cc_type',
+    label: lknDCTranslationsCielo.cardType,
+    value: debitObject.lkn_cc_type,
+    onChange: event => {
+      updatedebitObject('lkn_cc_type', event.target.value)
+    },
+    options: cardTypeOptions
+  }), /* #__PURE__ */React.createElement('div', {
+    style: {
+      marginBottom: '30px'
+    }
+  }), lknDCActiveInstallmentCielo === 'yes' && debitObject.lkn_cc_type == 'Credit' && /* #__PURE__ */React.createElement(wcComponents.SortSelect, {
+    id: 'lkn_cc_installments',
+    label: lknDCTranslationsCielo.cardType,
+    value: debitObject.lkn_cc_installments,
+    onChange: event => {
+      updatedebitObject('lkn_cc_installments', event.target.value)
+    },
+    options
   }), /* #__PURE__ */React.createElement('div', {
     style: {
       marginBottom: '30px'
@@ -231,13 +371,13 @@ const Content_cieloDebit = props => {
     type: 'hidden',
     name: 'lkn_access_token',
     className: 'bpmpi_accesstoken',
-    value: accessToken
+    value: lknDCAccessTokenCielo
   }), /* #__PURE__ */React.createElement('input', {
     type: 'hidden',
     size: '50',
     name: 'lkn_order_number',
     className: 'bpmpi_ordernumber',
-    value: orderNumber
+    value: lknDCOrderNumberCielo
   }), /* #__PURE__ */React.createElement('input', {
     type: 'hidden',
     name: 'lkn_currency',
@@ -247,14 +387,14 @@ const Content_cieloDebit = props => {
     type: 'hidden',
     size: '50',
     className: 'bpmpi_merchant_url',
-    value: url
+    value: lknDCUrlCielo
   }), /* #__PURE__ */React.createElement('input', {
     type: 'hidden',
     size: '50',
     id: 'lkn_cielo_3ds_value',
     name: 'lkn_amount',
     className: 'bpmpi_totalamount',
-    value: totalCart
+    value: lknDCTotalCartCielo
   }), /* #__PURE__ */React.createElement('input', {
     type: 'hidden',
     size: '2',
@@ -314,15 +454,15 @@ const Content_cieloDebit = props => {
     value: true
   })))
 }
-const Block_Gateway_Debit_Card = {
+const Lkn_DC_Block_Gateway_Cielo = {
   name: 'lkn_cielo_debit',
-  label: labelDebitCard,
-  content: window.wp.element.createElement(Content_cieloDebit),
-  edit: window.wp.element.createElement(Content_cieloDebit),
+  label: lknDCLabelCielo,
+  content: window.wp.element.createElement(lknDCContentCielo),
+  edit: window.wp.element.createElement(lknDCContentCielo),
   canMakePayment: () => true,
-  ariaLabel: labelDebitCard,
+  ariaLabel: lknDCLabelCielo,
   supports: {
-    features: settingsDebitCard.supports
+    features: lknDCsettingsCielo.supports
   }
 }
-window.wc.wcBlocksRegistry.registerPaymentMethod(Block_Gateway_Debit_Card)
+window.wc.wcBlocksRegistry.registerPaymentMethod(Lkn_DC_Block_Gateway_Cielo)
