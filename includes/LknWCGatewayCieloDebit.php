@@ -383,9 +383,27 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
             $product = $cart_item['data'];
             $total += $product->get_price() * $cart_item['quantity'];
         }
-        return $total;
+        return number_format($total, 2, '', '');
 
         return 0;
+    }
+
+    private function get_client_ip() {
+        $ip_address = '';
+    
+        if ( ! empty($_SERVER['HTTP_CLIENT_IP'])) {
+            $ip_address = $_SERVER['HTTP_CLIENT_IP'];
+        } elseif ( ! empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+            // Se estiver atrás de um proxy, `HTTP_X_FORWARDED_FOR` pode conter uma lista de IPs.
+            $ip_list = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
+            $ip_address = trim($ip_list[0]); // Pega o primeiro IP da lista
+        } elseif ( ! empty($_SERVER['HTTP_X_REAL_IP'])) {
+            $ip_address = $_SERVER['HTTP_X_REAL_IP'];
+        } else {
+            $ip_address = $_SERVER['REMOTE_ADDR'];
+        }
+    
+        return $ip_address;
     }
 
     /**
@@ -414,6 +432,41 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
             $order = wc_get_order($order_id);
             $total_cart = number_format($order->get_total(), 2, '', '');
         }
+
+        for ($c = 1; $c <= $installmentLimit; ++$c) {
+            $interest = $this->get_option($c . 'x', 0);
+            if ($interest > 0) {
+                $installments[] = array('id' => $c, 'interest' => $interest);
+            }
+        }
+
+        $user = wp_get_current_user();
+
+        $billingDocument = get_user_meta($user->ID, 'billing_cpf', true);
+
+        if (empty($billingDocument) || false === $billingDocument) {
+            $billingDocument = get_user_meta($user->ID, 'billing_cnpj', true);
+
+            if (empty($billingDocument) || false === $billingDocument) {
+                $billingDocument = '';
+            }
+        }
+
+        $bec = $this->get_option('establishment_code');
+        $client_ip = $this->get_client_ip();
+        $user_guest = ! is_user_logged_in();
+        $authentication_method = is_user_logged_in() ? '02' : '01';
+
+        $name = $user->display_name;
+        $email = $user->user_email;
+        $billing_phone = get_user_meta($user->ID, 'billing_phone', true);
+        $billing_address_1 = get_user_meta($user->ID, 'billing_address_1', true);
+        $billing_address_2 = get_user_meta($user->ID, 'billing_address_2', true);
+        $billing_city = get_user_meta($user->ID, 'billing_city', true);
+        $billing_state = get_user_meta($user->ID, 'billing_state', true);
+        $billing_postcode = get_user_meta($user->ID, 'billing_postcode', true);
+        $billing_country = get_user_meta($user->ID, 'billing_country', true);
+        $billing_document = $billingDocument;
 
         echo wp_kses_post(wpautop($this->description)); ?>
 
@@ -447,6 +500,12 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
     />
     <input
         type="hidden"
+        name="lkn_auth_suppresschallenge"
+        className="bpmpi_auth_suppresschallenge"
+        value="false"
+    />
+    <input
+        type="hidden"
         name="lkn_access_token"
         class="bpmpi_accesstoken"
         value="<?php echo esc_attr($accessToken); ?>"
@@ -463,12 +522,6 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
         name="lkn_currency"
         class="bpmpi_currency"
         value="BRL"
-    />
-    <input
-        type="hidden"
-        size="50"
-        class="bpmpi_merchant_url"
-        value="<?php echo esc_attr($url); ?>"
     />
     <input
         type="hidden"
@@ -512,9 +565,160 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
     />
     <input
         type="hidden"
+        id="lkn_bpmpi_default_card"
+        name="lkn_default_card"
+        className="bpmpi_default_card"
+        value="false"
+    />
+    <input
+        type="hidden"
+        id="lkn_bpmpi_order_recurrence"
+        name="lkn_order_recurrence"
+        className="bpmpi_order_recurrence"
+        value="false"
+    />
+    <input
+        type="hidden"
         size="50"
         class="bpmpi_order_productcode"
         value="PHY"
+    />
+    <input
+        type="hidden"
+        size="50"
+        className="bpmpi_transaction_mode"
+        value="S"
+    />
+    <input
+        type="hidden"
+        size="50"
+        class="bpmpi_merchant_url"
+        value="<?php echo esc_attr($url); ?>"
+    />
+    <input
+        type="hidden"
+        size="14"
+        id="lkn_bpmpi_billto_customerid"
+        name="lkn_card_customerid"
+        className="bpmpi_billto_customerid"
+        value="<?php echo esc_attr($billingDocument); ?>"
+    />
+    <input
+        type="hidden"
+        size="120"
+        id="lkn_bpmpi_billto_contactname"
+        name="lkn_card_contactname"
+        className="bpmpi_billto_contactname"
+        value="<?php echo esc_attr($name); ?>"
+    />
+    <input
+        type="hidden"
+        size="15"
+        id="lkn_bpmpi_billto_phonenumber"
+        name="lkn_card_phonenumber"
+        className="bpmpi_billto_phonenumber"
+        value="<?php echo esc_attr($billing_phone); ?>"
+    />
+    <input
+        type="hidden"
+        size="255"
+        id="lkn_bpmpi_billto_email"
+        name="lkn_card_email"
+        className="bpmpi_billto_email"
+        value="<?php echo esc_attr($email); ?>"
+    />
+    <input
+        type="hidden"
+        size="60"
+        id="lkn_bpmpi_billto_street1"
+        name="lkn_card_billto_street1"
+        className="bpmpi_billto_street1"
+        value="<?php echo esc_attr($billing_address_1); ?>"
+    />
+    <input
+        type="hidden"
+        size="60"
+        id="lkn_bpmpi_billto_street2"
+        name="lkn_card_billto_street2"
+        className="bpmpi_billto_street2"
+        value="<?php echo esc_attr($billing_address_2); ?>"
+    />
+    <input
+        type="hidden"
+        size="50"
+        id="lkn_bpmpi_billto_city"
+        name="lkn_card_billto_city"
+        className="bpmpi_billto_city"
+        value="<?php echo esc_attr($billing_city); ?>"
+    />
+    <input
+        type="hidden"
+        size="2"
+        id="lkn_bpmpi_billto_state"
+        name="lkn_card_billto_state"
+        className="bpmpi_billto_state"
+        value="<?php echo esc_attr($billing_state); ?>"
+    />
+    <input
+        type="hidden"
+        size="8"
+        id="lkn_bpmpi_billto_zipcode"
+        name="lkn_card_billto_zipcode"
+        className="bpmpi_billto_zipcode"
+        value="<?php echo esc_attr($billing_postcode); ?>"
+    />
+    <input
+        type="hidden"
+        size="2"
+        id="lkn_bpmpi_billto_country"
+        name="lkn_card_billto_country"
+        className="bpmpi_billto_country"
+        value="<?php echo esc_attr($billing_country); ?>"
+    />
+    <input
+        type="hidden"
+        id="lkn_bpmpi_shipto_sameasbillto"
+        name="lkn_card_shipto_sameasbillto"
+        className="bpmpi_shipto_sameasbillto"
+        value="true"
+    />
+    <input
+        type="hidden"
+        id="lkn_bpmpi_useraccount_guest"
+        name="lkn_card_useraccount_guest"
+        className="bpmpi_useraccount_guest"
+        value="<?php echo esc_attr($user_guest); ?>"
+    />
+    <input
+        type="hidden"
+        id="lkn_bpmpi_useraccount_authenticationmethod"
+        name="lkn_card_useraccount_authenticationmethod"
+        className="bpmpi_useraccount_authenticationmethod"
+        value="<?php echo esc_attr($authentication_method); ?>"
+    />
+    <input
+        type="hidden"
+        size="45"
+        id="lkn_bpmpi_device_ipaddress"
+        name="lkn_card_device_ipaddress"
+        className="bpmpi_device_ipaddress"
+        value="<?php echo esc_attr($client_ip); ?>"
+    />
+    <input
+        type="hidden"
+        size="7"
+        id="lkn_bpmpi_device_channel"
+        name="lkn_card_device_channel"
+        className="bpmpi_device_channel"
+        value="Browser"
+    />
+    <input
+        type="hidden"
+        size="10"
+        id="lkn_bpmpi_brand_establishment_code"
+        name="lkn_card_brand_establishment_code"
+        className="bpmpi_brand_establishment_code"
+        value="<?php echo esc_attr($bec); ?>"
     />
     <input
         type="hidden"
@@ -684,6 +888,8 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
 </fieldset>
 
 <?php
+
+        do_action('lkn_wc_cielo_remove_cardholder_name_3ds', $this);
     }
 
     /**
@@ -702,14 +908,12 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
             $dcnum = sanitize_text_field($_POST['lkn_dcno']);
             $expDate = sanitize_text_field($_POST['lkn_dc_expdate']);
             $cvv = sanitize_text_field($_POST['lkn_dc_cvc']);
-            $cardName = sanitize_text_field($_POST['lkn_dc_cardholder_name']);
 
             $validdcNumber = $this->validate_card_number($dcnum, true);
             $validExpDate = $this->validate_exp_date($expDate, true);
             $validCvv = $this->validate_cvv($cvv, true);
-            $validCardHolder = $this->validate_card_holder_name($cardName, true);
 
-            if (true === $validdcNumber && true === $validExpDate && true === $validCvv && true === $validCardHolder) {
+            if (true === $validdcNumber && true === $validExpDate && true === $validCvv) {
                 return true;
             }
 
@@ -744,6 +948,7 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
         $cardExpShort = $cardExpSplit[0] . '/' . $cardExpSplit[1];
         $cardCvv = sanitize_text_field($_POST['lkn_dc_cvc']);
         $cardName = sanitize_text_field($_POST['lkn_dc_cardholder_name']);
+        $cardName = apply_filters('lkn_wc_cielo_get_cardholder_name', $cardName, $this, $order);
         $cardType = sanitize_text_field($_POST['lkn_cc_type']);
         $installments = 1;
 
@@ -809,10 +1014,6 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
             $amount = apply_filters('lkn_wc_cielo_convert_amount', $amount, $currency);
 
             $order->add_meta_data('amount_converted', $amount, true);
-
-            $amount = number_format($amount, 2, '', '');
-        } else {
-            $amount = number_format($amount, 2, '', '');
         }
 
         // If installments option is active verify $_POST attribute
@@ -838,9 +1039,11 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
 
             if ($this->get_option('installment_interest') === 'yes') {
                 $interest = $this->get_option($installments . 'x', 0);
-                $amount = apply_filters('lkn_wc_cielo_calculate_interest', $amount, $interest);
+                $amount = apply_filters('lkn_wc_cielo_calculate_interest', $amount, $interest, $order);
             }
         }
+
+        $amountFormated = number_format($amount, 2, '', '');
 
         // Verify if authentication is data-only
         // @see {https://developercielo.github.io/manual/3ds}
@@ -859,7 +1062,7 @@ final class LknWCGatewayCieloDebit extends WC_Payment_Gateway {
                 ),
                 'Payment' => array(
                     'Type' => $cardType . "Card",
-                    'Amount' => (int) $amount,
+                    'Amount' => (int) $amountFormated,
                     'Installments' => $installments,
                     'Authenticate' => true,
                     'Capture' => (bool) $capture,
