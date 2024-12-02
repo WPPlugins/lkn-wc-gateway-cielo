@@ -331,3 +331,24 @@ msgstr "Copiar"
 
 msgid "Share"
 msgstr "Compartilhar"
+
+msgid "Payment made without 3DS validation"
+msgstr "Pagamento realizado sem validação 3DS"
+
+msgid "Payment made with 3DS validation"
+msgstr "Pagamento realizado com validação 3DS"
+
+msgid "General"
+msgstr "Geral"
+
+msgid "Card"
+msgstr "Cartão"
+
+msgid "Developer"
+msgstr "Desenvolvedor"
+
+msgid "Order captured"
+msgstr "Pedido capturado"
+
+msgid "Order successfully captured!"
+msgstr "Pedido capturado com sucesso!"

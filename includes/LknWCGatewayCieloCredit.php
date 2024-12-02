@@ -118,6 +118,15 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway {
      */
     public function admin_load_script(): void {
         wp_enqueue_script('lkn-wc-gateway-admin', plugin_dir_url(__FILE__) . '../resources/js/admin/lkn-wc-gateway-admin.js', array('wp-i18n'), $this->version, 'all');
+    
+        $page = isset($_GET['page']) ? sanitize_text_field(wp_unslash($_GET['page'])) : '';
+        $tab = isset($_GET['tab']) ? sanitize_text_field(wp_unslash($_GET['tab'])) : '';
+        $section = isset($_GET['section']) ? sanitize_text_field(wp_unslash($_GET['section'])) : '';
+
+        if ( 'wc-settings' === $page && 'checkout' === $tab && $section == $this->id) {
+            wp_enqueue_script('lknWCGatewayCieloCreditSettingsLayoutScript', plugin_dir_url(__FILE__) . '../resources/js/admin/lkn-wc-gateway-admin-layout.js', array('jquery'), $this->version, false);
+            wp_enqueue_style('lkn-admin-layout', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-admin-layout.css', array(), $this->version, 'all');
+        }
     }
 
     /**
@@ -159,6 +168,10 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway {
      */
     public function init_form_fields(): void {
         $this->form_fields = array(
+            'general' => array(
+                'title' => esc_attr__( 'General', 'lkn-wc-gateway-cielo' ),
+                'type' => 'title',
+            ),
             'enabled' => array(
                 'title' => __('Enable/Disable', 'lkn-wc-gateway-cielo'),
                 'type' => 'checkbox',
@@ -226,16 +239,9 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway {
                 'default' => 'production',
                 'desc_tip' => true,
             ),
-            'debug' => array(
-                'title' => __('Debug', 'lkn-wc-gateway-cielo'),
-                'type' => 'checkbox',
-                'label' => sprintf(
-                    '%1$s. <a href="%2$s">%3$s</a>',
-                    __('Enable log capture for payments', 'lkn-wc-gateway-cielo'),
-                    admin_url('admin.php?page=wc-status&tab=logs'),
-                    __('View logs', 'lkn-wc-gateway-cielo')
-                ),
-                'default' => 'no',
+            'credit_card' => array(
+                'title' => esc_attr__( 'Credit Card', 'lkn-wc-gateway-cielo' ),
+                'type' => 'title',
             ),
             'installment_payment' => array(
                 'title' => __('Installment payments', 'lkn-wc-gateway-cielo'),
@@ -256,6 +262,21 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway {
                 'type' => 'checkbox',
                 'default' => 'no',
                 'desc_tip' => true,
+            ),
+            'developer' => array(
+                'title' => esc_attr__( 'Developer', 'lkn-wc-gateway-cielo' ),
+                'type' => 'title',
+            ),
+            'debug' => array(
+                'title' => __('Debug', 'lkn-wc-gateway-cielo'),
+                'type' => 'checkbox',
+                'label' => sprintf(
+                    '%1$s. <a href="%2$s">%3$s</a>',
+                    __('Enable log capture for payments', 'lkn-wc-gateway-cielo'),
+                    admin_url('admin.php?page=wc-status&tab=logs'),
+                    __('View logs', 'lkn-wc-gateway-cielo')
+                ),
+                'default' => 'no',
             )
         );
 
@@ -278,6 +299,8 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway {
         $nonce = wp_create_nonce( 'nonce_lkn_cielo_credit');
         $placeholder = $this->get_option('placeholder', 'no');
         $placeholderEnabled = false;
+
+        $installmentLimit = apply_filters('lkn_wc_cielo_set_installment_limit', $installmentLimit, $this);
 
         if ('yes' === $placeholder) {
             $placeholderEnabled = true;
@@ -619,7 +642,8 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway {
 
         if (isset($responseDecoded->Payment) && (1 == $responseDecoded->Payment->Status || 2 == $responseDecoded->Payment->Status)) {
             $order->payment_complete($responseDecoded->Payment->PaymentId);
-            do_action("lkn_wc_cielo_change_order_status", $order, $this);
+            $order->add_meta_data('paymentId', $responseDecoded->Payment->PaymentId, true);
+            do_action("lkn_wc_cielo_change_order_status", $order, $this, $capture);
             
             if (class_exists('WC_Subscriptions_Order') && WC_Subscriptions_Order::order_contains_subscription($order_id)) {
                 // Salvar o token e a bandeira do cartão no meta do pedido
