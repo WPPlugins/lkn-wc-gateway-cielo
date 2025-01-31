@@ -21,13 +21,14 @@ final class LknWcCieloDebitBlocks extends AbstractPaymentMethodType {
     public function get_payment_method_script_handles() {
         wp_register_script(
             'lkn_cielo_debit-blocks-integration',
-            plugin_dir_url( __FILE__ ) . '../resources/js/debitCard/lknCieloDebit.js',
+            plugin_dir_url( __FILE__ ) . '../resources/js/debitCard/lknCieloDebitCompiled.js',
             array(
                 'wc-blocks-registry',
                 'wc-settings',
                 'wp-element',
                 'wp-html-entities',
                 'wp-i18n',
+                'wp-api'
             ),
             '1.0.0',
             true
@@ -42,17 +43,21 @@ final class LknWcCieloDebitBlocks extends AbstractPaymentMethodType {
 
     private function get_client_ip() {
         $ip_address = '';
+        $client_ip = isset($_SERVER['HTTP_CLIENT_IP']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_CLIENT_IP'])) : '';
+        $forwarded_ip = isset($_SERVER['HTTP_X_FORWARDED_FOR']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_X_FORWARDED_FOR'])) : '';
+        $real_ip = isset($_SERVER['HTTP_X_REAL_IP']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_X_REAL_IP'])) : '';
+        $remote_ip = isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])) : '';
 
-        if ( ! empty($_SERVER['HTTP_CLIENT_IP'])) {
-            $ip_address = $_SERVER['HTTP_CLIENT_IP'];
-        } elseif ( ! empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        if ( ! empty($client_ip)) {
+            $ip_address = $client_ip;
+        } elseif ( ! empty($forwarded_ip)) {
             // Se estiver atrás de um proxy, `HTTP_X_FORWARDED_FOR` pode conter uma lista de IPs.
-            $ip_list = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
+            $ip_list = explode(',', $forwarded_ip);
             $ip_address = trim($ip_list[0]); // Pega o primeiro IP da lista
-        } elseif ( ! empty($_SERVER['HTTP_X_REAL_IP'])) {
-            $ip_address = $_SERVER['HTTP_X_REAL_IP'];
+        } elseif ( ! empty($real_ip)) {
+            $ip_address = $real_ip;
         } else {
-            $ip_address = $_SERVER['REMOTE_ADDR'];
+            $ip_address = $remote_ip;
         }
 
         return $ip_address;
@@ -82,11 +87,13 @@ final class LknWcCieloDebitBlocks extends AbstractPaymentMethodType {
                 $billingDocument = '';
             }
         }
+        $acessToken = $this->gateway->generate_debit_auth_token();
 
         return array(
             'title' => $this->gateway->title,
             'description' => $this->gateway->description,
-            'accessToken' => $this->gateway->generate_debit_auth_token(),
+            'accessToken' => $acessToken['access_token'],
+            'accessTokenExpiration' => $acessToken['expires_in'],
             'url' => get_page_link(),
             'orderNumber' => uniqid(),
             'activeInstallment' => $this->gateway->get_option('installment_payment'),
@@ -100,6 +107,7 @@ final class LknWcCieloDebitBlocks extends AbstractPaymentMethodType {
             'client_ip' => $this->get_client_ip(),
             'user_guest' => ! is_user_logged_in(),
             'authentication_method' => is_user_logged_in() ? '02' : '01',
+            'showCard' => $this->gateway->get_option('show_card_animation'),
             'client' => array(
                 'name' => $user->display_name,
                 'email' => $user->user_email,
