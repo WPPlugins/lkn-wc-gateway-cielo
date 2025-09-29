@@ -218,7 +218,7 @@
             bodyDiv.style.flexDirection = 'column'
             bodyDiv.style.alignItems = 'start'
             bodyDiv.style.justifyContent = 'center'
-            bodyDiv.style.minHeight = '120px'
+            bodyDiv.style.minHeight = '90px'
             bodyDiv.style.paddingLeft = '4px'
             bodyDiv.style.color = '#2C3338'
 
@@ -274,7 +274,7 @@
               inputElement.style.maxWidth = '400px'
               const titleText = inputElement.getAttribute('data-title-description')
               if (titleText) {
-                descBlock.textContent = titleText
+                descBlock.innerHTML = titleText
               }
             }
 
@@ -282,7 +282,7 @@
             if (checkboxInput) {
               const titleText = checkboxInput.getAttribute('data-title-description')
               if (titleText) {
-                descBlock.textContent = titleText
+                descBlock.innerHTML = titleText
               }
             }
 
