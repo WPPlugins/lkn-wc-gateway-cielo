@@ -1,10 +1,10 @@
-=== Cielo for WooCommerce PIX, Debit Card and Credit Card ===
+=== Payment Gateway for Cielo API on WooCommerce ===
 Contributors: linknacional
 Donate link: https://www.linknacional.com.br/wordpress/woocommerce/cielo/
 Tags: pagamento, cielo, pix, woocommerce, creditcard
 Requires at least: 5.7
 Tested up to: 6.8
-Stable tag: 1.26.0
+Stable tag: 1.27.3
 Requires PHP: 7.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -108,6 +108,22 @@ This plugin uses the [React Credit Cards](https://github.com/amaroteam/react-cre
 7. Debit card front page with payment fields.
 
 == Changelog ==
+= 1.27.3 =
+** 29/12/2025 **
+* Pix payment verification Cron job adjustment.
+
+= 1.27.2 =
+** 03/12/2025 **
+* Visual adjustment on the Cielo credit and Cielo debit customer payment screen.
+
+= 1.27.1 =
+** 25/11/2025 **
+* New custom attributes for settings
+
+= 1.27.0 =
+** 10/11/2025 **
+* Addition of interest/discount calculations for credit card installments (Block Editor + Shortcode).
+
 = 1.26.0 =
 ** 17/10/2025 **
 * Adjustments to the order summary.
@@ -282,7 +298,7 @@ This plugin uses the [React Credit Cards](https://github.com/amaroteam/react-cre
 
 = 1.11.0 =
 **02/09/2024**
-* Add translations for CPF field for Pix payments.
+* Add translations for CPF field for Pix payments;
 * Add compatibility with configuration to change status when the order is paid.
 
 = 1.10.0 =
