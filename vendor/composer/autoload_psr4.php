@@ -7,4 +7,5 @@ $baseDir = dirname($vendorDir);
 
 return array(
     'Lkn\\WCCieloPaymentGateway\\Includes\\' => array($baseDir . '/includes'),
+    'HelgeSverre\\Toon\\' => array($vendorDir . '/helgesverre/toon/src'),
 );

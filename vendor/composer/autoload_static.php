@@ -4,12 +4,20 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit57dc47e6c860d961a26cb0bdbf6f20e0
+class ComposerStaticInitd5f9e1d6ce7499b3169cbb1c48eceefd
 {
+    public static $files = array (
+        '3ba97ca81ce36db290399bc0a94d9f79' => __DIR__ . '/..' . '/helgesverre/toon/src/helpers.php',
+    );
+
     public static $prefixLengthsPsr4 = array (
         'L' =>
         array (
             'Lkn\\WCCieloPaymentGateway\\Includes\\' => 35,
+        ),
+        'H' =>
+        array (
+            'HelgeSverre\\Toon\\' => 17,
         ),
     );
 
@@ -17,6 +25,10 @@ class ComposerStaticInit57dc47e6c860d961a26cb0bdbf6f20e0
         'Lkn\\WCCieloPaymentGateway\\Includes\\' =>
         array (
             0 => __DIR__ . '/../..' . '/includes',
+        ),
+        'HelgeSverre\\Toon\\' =>
+        array (
+            0 => __DIR__ . '/..' . '/helgesverre/toon/src',
         ),
     );
 
@@ -27,9 +39,9 @@ class ComposerStaticInit57dc47e6c860d961a26cb0bdbf6f20e0
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit57dc47e6c860d961a26cb0bdbf6f20e0::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit57dc47e6c860d961a26cb0bdbf6f20e0::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInit57dc47e6c860d961a26cb0bdbf6f20e0::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInitd5f9e1d6ce7499b3169cbb1c48eceefd::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInitd5f9e1d6ce7499b3169cbb1c48eceefd::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInitd5f9e1d6ce7499b3169cbb1c48eceefd::$classMap;
 
         }, null, ClassLoader::class);
     }
