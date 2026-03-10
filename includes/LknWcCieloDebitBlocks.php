@@ -14,12 +14,11 @@ final class LknWcCieloDebitBlocks extends AbstractPaymentMethodType
     {
         $this->settings = get_option('woocommerce_lkn_cielo_debit_settings', array());
         $lknWcGateWayCieloDebit = new LknWCGatewayCieloDebit();
-        $lknWcGateWayCieloDebit->initialize_payment_gateway_scripts();
         $this->gateway = $lknWcGateWayCieloDebit;
     }
 
     public function is_active()
-    {
+ {
         return $this->gateway->is_available();
     }
 
@@ -35,6 +34,54 @@ final class LknWcCieloDebitBlocks extends AbstractPaymentMethodType
         }
 
         $is_pro_plugin_valid = $pro_plugin_active && $pro_license_active && $custom_layout === 'yes' && $pro_plugin_version_valid;
+
+        // Enqueue base styles
+        wp_enqueue_style('lkn-dc-style', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-dc-style.css', array(), LKN_WC_CIELO_VERSION, 'all');
+        wp_enqueue_style('lkn-mask', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-mask.css', array(), LKN_WC_CIELO_VERSION, 'all');
+        
+        // Setup environment and scripts
+        $env = $this->gateway->get_option('env');
+        $installmentArgs = apply_filters('lkn_wc_cielo_js_3ds_args', array('installment_min' => '5'));
+
+        if (WC()->session) {
+            WC()->session->set('lkn_cielo_debit_installment', '1');
+            WC()->session->set('lkn_cielo_debit_card_type', 'Credit');
+        }
+
+        // Recuperar parcela atual da sessão
+        $current_installment = WC()->session ? WC()->session->get('lkn_cielo_debit_installment', '1') : '1';
+
+        // Enqueue environment-specific scripts
+        if ('production' === $env) {
+            wp_enqueue_script('lkn-dc-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-dc-script-prd.js', array('wp-i18n', 'jquery', 'wp-api'), LKN_WC_CIELO_VERSION, false);
+            wp_set_script_translations('lkn-dc-script', 'lkn-wc-gateway-cielo', LKN_WC_CIELO_TRANSLATION_PATH);
+        } else {
+            wp_enqueue_script('lkn-dc-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-dc-script-sdb.js', array('wp-i18n', 'jquery', 'wp-api'), LKN_WC_CIELO_VERSION, false);
+            wp_set_script_translations('lkn-dc-script', 'lkn-wc-gateway-cielo', LKN_WC_CIELO_TRANSLATION_PATH);
+        }
+        
+        // Setup 3DS and other scripts
+        wp_localize_script('lkn-dc-script', 'lknDCDirScript3DSCieloShortCode', array('url' => LKN_WC_GATEWAY_CIELO_URL . 'resources/js/debitCard/BP.Mpi.3ds20.min.js'));
+        wp_localize_script('lkn-dc-script', 'lknDCScriptAllowCardIneligible', array('allow' => $this->gateway->get_option('allow_card_ineligible', 'no')));
+        
+        // Enqueue mask and token scripts
+        wp_enqueue_script('lkn-mask-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/formatter.js', array('jquery'), LKN_WC_CIELO_VERSION, false);
+        wp_enqueue_script('lkn-mask-script-load', plugin_dir_url(__FILE__) . '../resources/js/frontend/define-mask.js', array('lkn-mask-script', 'jquery'), LKN_WC_CIELO_VERSION, false);
+        wp_enqueue_script('lkn-fix-token-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-fix-token-script.js', array('jquery', 'wp-api'), LKN_WC_CIELO_VERSION, false);
+
+        // Setup installment script
+        wp_enqueue_script('lkn-cc-dc-installment-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-cc-dc-installment.js', array('jquery'), LKN_WC_CIELO_VERSION, false);
+        wp_localize_script('lkn-cc-dc-installment-script', 'lknWCCielo3ds', $installmentArgs);
+        wp_localize_script('lkn-cc-dc-installment-script', 'lknWCCielo3dsConfig', array(
+            'interest_or_discount' => $this->gateway->get_option('interest_or_discount'),
+            'installment_discount' => $this->gateway->get_option('installment_discount')
+        ));
+        wp_localize_script('lkn-cc-dc-installment-script', 'lknWCCielo3dsAjax', array(
+            'ajaxurl' => admin_url('admin-ajax.php'),
+            'nonce' => wp_create_nonce('lkn_payment_fees_nonce'),
+            'current_installment' => $current_installment,
+            'current_card_type' => WC()->session ? WC()->session->get('lkn_cielo_debit_card_type', 'Credit') : 'Credit'
+        ));
 
         wp_register_script(
             'lkn_cielo_debit-blocks-integration',
@@ -65,19 +112,28 @@ final class LknWcCieloDebitBlocks extends AbstractPaymentMethodType
             )
         ));
 
+        // Adicionar os mesmos localize scripts da versão clássica
+        wp_localize_script('lkn_cielo_debit-blocks-integration', 'lknDCDirScript3DSCieloShortCode', array('url' => LKN_WC_GATEWAY_CIELO_URL . 'resources/js/debitCard/BP.Mpi.3ds20.min.js'));
+        wp_localize_script('lkn_cielo_debit-blocks-integration', 'lknDCScriptAllowCardIneligible', array('allow' => $this->gateway->get_option('allow_card_ineligible', 'no')));
+
         if (function_exists('wp_set_script_translations')) {
             wp_set_script_translations('lkn_cielo_debit-blocks-integration');
         }
 
         if ($is_pro_plugin_valid) {
             wp_enqueue_script('lkn-wc-gateway-debit-checkout-layout', plugin_dir_url(__FILE__) . '../resources/js/debitCard/lkn-wc-gateway-checkout-layout.js', array(), LKN_WC_CIELO_VERSION, false);
-            wp_localize_script('lkn-wc-gateway-debit-checkout-layout', 'lknCieloCardIcons', array(
+            
+            // Verificar se os ícones de marca do cartão devem ser exibidos
+            $show_card_brand_icons = isset($this->settings['show_card_brand_icons']) ? $this->settings['show_card_brand_icons'] : 'yes'; 
+
+            wp_localize_script('lkn-wc-gateway-debit-checkout-layout', 'lknCieloDebitCardIcons', array(
                 'visa'       => plugin_dir_url(__FILE__) . '../resources/img/visa-icon.svg',
                 'mastercard' => plugin_dir_url(__FILE__) . '../resources/img/mastercard-icon.svg',
                 'amex'       => plugin_dir_url(__FILE__) . '../resources/img/amex-icon.svg',
                 'elo'        => plugin_dir_url(__FILE__) . '../resources/img/elo-icon.svg',
                 'other_card'        => plugin_dir_url(__FILE__) . '../resources/img/other-card.svg',
-                'other_card_alt'    => __('other card', 'lkn-wc-gateway-cielo')
+                'other_card_alt'    => __('other card', 'lkn-wc-gateway-cielo'),
+                'show_card_brand_icons' => $show_card_brand_icons
             ));
             wp_localize_script('lkn-wc-gateway-debit-checkout-layout', 'lknCieloInputIcons', array(
                 'calendar'       => plugin_dir_url(__FILE__) . '../resources/img/calendar.svg',
@@ -114,7 +170,7 @@ final class LknWcCieloDebitBlocks extends AbstractPaymentMethodType
             ));
         }
 
-        if (is_checkout() && has_shortcode(get_the_content(), 'woocommerce_checkout') && !wp_script_is('lkn-payment-method-shortcode', 'enqueued') && !wp_script_is('lkn-payment-method-shortcode', 'done')) {
+        if (is_checkout() && !has_block('woocommerce/checkout') && !wp_script_is('lkn-payment-method-shortcode', 'enqueued') && !wp_script_is('lkn-payment-method-shortcode', 'done')) {
             wp_enqueue_script('lkn-payment-method-shortcode', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-payment-method-shortcode.js', array('jquery'), LKN_WC_CIELO_VERSION, true);
         }
 

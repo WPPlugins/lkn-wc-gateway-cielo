@@ -161,72 +161,7 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway
         }
     }
 
-    public function initialize_payment_gateway_scripts()
-    {
-        // Aqui você pode adicionar o hook manualmente dentro da função
-        add_action('wp_enqueue_scripts', [$this, 'payment_gateway_scripts']);
-    }
 
-    /**
-     * Load gateway scripts/styles.
-     */
-    public function payment_gateway_scripts(): void
-    {
-        // Don't load scripts outside payment page
-        if (
-            ! is_checkout()
-            && ! isset($_GET['pay_for_order']) // wpcs: csrf ok.
-            && ! is_add_payment_method_page()
-            && ! isset($_GET['change_payment_method']) // wpcs: csrf ok.
-            || is_order_received_page()
-        ) {
-            return;
-        }
-
-        // If is not enabled bail.
-        if ('yes' !== $this->enabled) {
-            return;
-        }
-
-        $installmentArgs = array();
-        $installmentArgs = apply_filters('lkn_wc_cielo_js_credit_args', array('installment_min' => '5'));
-        $order_id = absint(get_query_var('order-pay'));
-        $order = wc_get_order($order_id);
-
-        if ($order) {
-            $currency = $order->get_currency();
-        } else {
-            $currency = get_woocommerce_currency();
-        }
-
-        $installmentArgs['currency'] = $currency;
-
-        if (WC()->session) {
-            WC()->session->set('lkn_cielo_credit_installment', '1');
-        }
-
-        // Recuperar parcela atual da sessão
-        $current_installment = WC()->session ? WC()->session->get('lkn_cielo_credit_installment', '1') : '1';
-
-        wp_enqueue_script('lkn-mask-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/formatter.js', array('jquery'), $this->version, false);
-        wp_enqueue_script('lkn-mask-script-load', plugin_dir_url(__FILE__) . '../resources/js/frontend/define-mask.js', array('lkn-mask-script', 'jquery'), $this->version, false);
-
-        wp_enqueue_script('lkn-installment-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-cc-installment.js', array('jquery'), $this->version, false);
-        wp_localize_script('lkn-installment-script', 'lknWCCieloCredit', $installmentArgs);
-        wp_localize_script('lkn-installment-script', 'lknWCCieloCreditConfig', array(
-            'interest_or_discount' => $this->get_option('interest_or_discount'),
-            'installment_discount' => $this->get_option('installment_discount')
-        ));
-        wp_localize_script('lkn-installment-script', 'lknWCCieloCreditAjax', array(
-            'ajaxurl' => admin_url('admin-ajax.php'),
-            'nonce' => wp_create_nonce('lkn_payment_fees_nonce'),
-            'current_installment' => $current_installment
-        ));
-
-        wp_enqueue_style('lkn-cc-style', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-cc-style.css', array(), $this->version, 'all');
-
-        wp_enqueue_style('lkn-mask', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-mask.css', array(), $this->version, 'all');
-    }
 
     /**
      * Initialise Gateway Settings Form Fields.
@@ -398,7 +333,7 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway
                 'type'  => 'button',
                 'id'    => 'sendConfigs',
                 'description' => __('Enable Debug Mode and click Save Changes to get quick support via WhatsApp.', 'lkn-wc-gateway-cielo'),
-                'desc_tip' => __('', 'lkn-wc-gateway-cielo'),
+                'desc_tip' => null,
                 'custom_attributes' => array(
                     'merge-top' => "woocommerce_{$this->id}_debug",
                     'data-title-description' => __('Send the settings for this payment method to WordPress Support.', 'lkn-wc-gateway-cielo')
@@ -424,8 +359,8 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway
                 'type'  => 'button',
                 'id'    => 'validateLicense',
                 'class' => 'woocommerce-save-button components-button is-primary',
-                'description' => __('', 'lkn-wc-gateway-cielo'),
-                'desc_tip' => __('', 'lkn-wc-gateway-cielo'),
+                'description' => null,
+                'desc_tip' => null,
                 'custom_attributes' => array(
                     'merge-top' => "woocommerce_{$this->id}_show_order_logs",
                     'data-title-description' => __('Button to clear logs stored in orders.', 'lkn-wc-gateway-cielo')
@@ -513,7 +448,64 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway
      */
     public function payment_fields(): void
     {
+        // Enqueue base styles
         wp_enqueue_style('lknWCGatewayCieloFixIconsStyle', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-fix-icons-styles.css', array(), $this->version, 'all');
+        wp_enqueue_style('lkn-cc-style', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-cc-style.css', array(), $this->version, 'all');
+        wp_enqueue_style('lkn-mask', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-mask.css', array(), $this->version, 'all');
+        
+        // Enqueue mask and installment scripts
+        wp_enqueue_script('lkn-mask-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/formatter.js', array('jquery'), $this->version, false);
+        wp_enqueue_script('lkn-mask-script-load', plugin_dir_url(__FILE__) . '../resources/js/frontend/define-mask.js', array('lkn-mask-script', 'jquery'), $this->version, false);
+        
+        // Setup installment args and scripts
+        $installmentArgs = apply_filters('lkn_wc_cielo_js_credit_args', array('installment_min' => '5'));
+        $order_id = absint(get_query_var('order-pay'));
+        $order = wc_get_order($order_id);
+
+        if ($order) {
+            $currency = $order->get_currency();
+        } else {
+            $currency = get_woocommerce_currency();
+        }
+
+        $installmentArgs['currency'] = $currency;
+
+        if (WC()->session) {
+            WC()->session->set('lkn_cielo_credit_installment', '1');
+        }
+
+        // Recuperar parcela atual da sessão
+        $current_installment = WC()->session ? WC()->session->get('lkn_cielo_credit_installment', '1') : '1';
+
+        wp_enqueue_script('lkn-installment-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-cc-installment.js', array('jquery'), $this->version, false);
+        wp_localize_script('lkn-installment-script', 'lknWCCieloCredit', $installmentArgs);
+        wp_localize_script('lkn-installment-script', 'lknWCCieloCreditConfig', array(
+            'interest_or_discount' => $this->get_option('interest_or_discount'),
+            'installment_discount' => $this->get_option('installment_discount')
+        ));
+        wp_localize_script('lkn-installment-script', 'lknWCCieloCreditAjax', array(
+            'ajaxurl' => admin_url('admin-ajax.php'),
+            'nonce' => wp_create_nonce('lkn_payment_fees_nonce'),
+            'current_installment' => $current_installment
+        ));
+        
+        // Enqueue card animation scripts only if enabled
+        if ('yes' === $this->get_option('show_card_animation')) {
+            // Enqueue jquery.card.js only if not already enqueued
+            if (!wp_script_is('lkn-cielo-jquery-card', 'enqueued')) {
+                wp_enqueue_script('lkn-cielo-jquery-card', plugin_dir_url(__FILE__) . '../resources/js/frontend/jquery.card.js', array('jquery'), $this->version, true);
+            }
+            // Enqueue card.css only if not already enqueued
+            if (!wp_style_is('lkn-cielo-card-css', 'enqueued')) {
+                wp_enqueue_style('lkn-cielo-card-css', plugin_dir_url(__FILE__) . '../resources/css/frontend/card.css', array(), $this->version, 'all');
+            }
+            // Enqueue cielo card script only if not already enqueued
+            if (!wp_script_is('lkn-cielo-card-script', 'enqueued')) {
+                wp_enqueue_script('lkn-cielo-card-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-cielo-shortcode-card.js', array('jquery'), $this->version, true);
+            }
+        }
+
+        // Setup template variables
         $activeInstallment = $this->get_option('installment_payment');
         $total_cart = number_format($this->get_subtotal_plus_shipping(), 2, '.', '');
         $fees_total = number_format($this->get_fees_total(), 2, '.', '');
@@ -525,6 +517,8 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway
         $nonce = wp_create_nonce('nonce_lkn_cielo_credit');
         $placeholder = $this->get_option('placeholder', 'no');
         $placeholderEnabled = false;
+        $show_card_brand_icons = $this->get_option('show_card_brand_icons', 'yes');
+
 
         $installmentLimit = apply_filters('lkn_wc_cielo_set_installment_limit', $installmentLimit, $this);
         $installmentMin = preg_replace('/,/', '.', $this->get_option('installment_min', '5,00'));
@@ -573,143 +567,46 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway
             }
         }
 
-        echo wp_kses_post(wpautop($this->description)); ?>
+        // Check if modern layout is enabled
+        $checkout_layout = $this->get_option('checkout_layout', 'no');
+        $use_modern_layout = ('yes' === $checkout_layout);
 
-        <fieldset
-            id="wc-<?php echo esc_attr($this->id); ?>-cc-form"
-            class="wc-credit-card-form wc-payment-form"
-            style="background:transparent;">
+        // Enqueue specific scripts for modern layout
+        if ($use_modern_layout) {
+            // Always enqueue credit brand detector script
+            if (!wp_script_is('lkn-cielo-credit-brand-detector', 'enqueued') && !wp_script_is('lkn-cielo-credit-brand-detector', 'done')) {
+                wp_enqueue_script('lkn-cielo-credit-brand-detector', plugin_dir_url(__FILE__) . '../resources/js/creditCard/lkn-cielo-brand-detector.js', array(), $this->version, true);
+                
+                // Always send variable to JavaScript (JS decides what to do with icons)
+                wp_localize_script('lkn-cielo-credit-brand-detector', 'lknCieloCreditBrandConfig', array(
+                    'show_card_brand_icons' => $show_card_brand_icons
+                ));
+            }
+            
+            // Check if modern layout CSS is already enqueued to avoid duplicates
+            if (!wp_style_is('lkn-cielo-modern-layout', 'enqueued') && !wp_style_is('lkn-cielo-modern-layout', 'done')) {
+                wp_enqueue_style('lkn-cielo-modern-layout', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-cielo-modern-layout.css', array(), $this->version, 'all');
+            }
+        }
 
-            <?php do_action('woocommerce_credit_card_form_start', $this->id); ?>
-            <input
-                type="hidden"
-                name="nonce_lkn_cielo_credit"
-                class="nonce_lkn_cielo_credit"
-                value="<?php echo esc_attr($nonce); ?>" />
+        // Template variables for inclusion
+        $gateway_id = $this->id;
+        $description = $this->description;
+        $show_card_animation = $this->get_option('show_card_animation');
+        $active_installment = $activeInstallment;
+        $placeholder_enabled = $placeholderEnabled;
+        $no_login_checkout = $noLoginCheckout;
+        $installment_limit = $installmentLimit;
+        $installment_min = $installmentMin;
+        $gateway_instance = $this;
+        $use_modern_layout = $use_modern_layout;
 
-            <div class="form-row form-row-wide">
-                <label
-                    for="lkn_cc_cardholder_name"><?php esc_html_e('Card Holder Name', 'lkn-wc-gateway-cielo'); ?>
-                    <span class="required">*</span></label>
-                <input
-                    id="lkn_cc_cardholder_name"
-                    name="lkn_cc_cardholder_name"
-                    type="text"
-                    autocomplete="cc-name"
-                    required
-                    placeholder="<?php echo $placeholderEnabled ? esc_attr('John Doe') : ''; ?>"
-                    data-placeholder="<?php echo $placeholderEnabled ? esc_attr('John Doe') : ''; ?>"
-                    class="lkn-wc-gateway-cielo-input">
-            </div>
-
-            <div class="form-row form-row-wide">
-                <label
-                    for="lkn_ccno"><?php esc_html_e('Card Number', 'lkn-wc-gateway-cielo'); ?>
-                    <span class="required">*</span></label>
-                <input
-                    id="lkn_ccno"
-                    name="lkn_ccno"
-                    type="tel"
-                    inputmode="numeric"
-                    class="lkn-card-num lkn-wc-gateway-cielo-input"
-                    maxlength="24"
-                    required
-                    placeholder="<?php echo $placeholderEnabled ? esc_attr('XXXX XXXX XXXX XXXX') : ''; ?>"
-                    data-placeholder="<?php echo $placeholderEnabled ? esc_attr('XXXX XXXX XXXX XXXX') : ''; ?>">
-            </div>
-            <div class="form-row form-row-wide">
-                <label
-                    for="lkn_cc_expdate"><?php esc_html_e('Expiry Date', 'lkn-wc-gateway-cielo'); ?>
-                    <span class="required">*</span></label>
-                <input
-                    id="lkn_cc_expdate"
-                    name="lkn_cc_expdate"
-                    type="tel"
-                    inputmode="numeric"
-                    class="lkn-card-exp lkn-wc-gateway-cielo-input"
-                    maxlength="7"
-                    required
-                    placeholder="<?php echo $placeholderEnabled ? esc_attr('MM/YY') : ''; ?>"
-                    data-placeholder="<?php echo $placeholderEnabled ? esc_attr('MM/YY') : ''; ?>">
-            </div>
-            <div class="form-row form-row-wide">
-                <label
-                    for="lkn_cc_cvc"><?php esc_html_e('Security Code', 'lkn-wc-gateway-cielo'); ?>
-                    <span class="required">*</span></label>
-                <input
-                    id="lkn_cc_cvc"
-                    name="lkn_cc_cvc"
-                    type="tel"
-                    inputmode="numeric"
-                    class="lkn-cvv lkn-wc-gateway-cielo-input"
-                    maxlength="8"
-                    required
-                    placeholder="<?php echo $placeholderEnabled ? esc_attr('CVV') : ''; ?>"
-                    data-placeholder="<?php echo $placeholderEnabled ? esc_attr('CVV') : ''; ?>">
-            </div>
-            <?php
-            if ('yes' === $activeInstallment) {
-            ?>
-                <input
-                    id="lkn_cc_installment_total"
-                    type="hidden"
-                    value="<?php echo esc_attr($total_cart); ?>">
-                <input
-                    id="lkn_cc_no_login_checkout"
-                    type="hidden"
-                    value="<?php echo esc_attr($noLoginCheckout); ?>">
-                <input
-                    id="lkn_cc_installment_limit"
-                    type="hidden"
-                    value="<?php echo esc_attr($installmentLimit); ?>">
-                <input
-                    id="lkn_cc_installment_min"
-                    type="hidden"
-                    value="<?php echo esc_attr($installmentMin); ?>">
-                <input
-                    id="lkn_cc_installment_interest"
-                    type="hidden"
-                    value="<?php echo esc_attr(wp_json_encode($installments)); ?>">
-                <input
-                    id="lkn_cc_fees_total"
-                    type="hidden"
-                    value="<?php echo esc_attr($fees_total); ?>">
-                <input
-                    id="lkn_cc_taxes_total"
-                    type="hidden"
-                    value="<?php echo esc_attr($taxes_total); ?>">
-                <input
-                    id="lkn_cc_discounts_total"
-                    type="hidden"
-                    value="<?php echo esc_attr($discounts_total); ?>">
-
-                <div class="form-row form-row-wide">
-                    <label
-                        for="lkn_cc_installments"><?php esc_html_e('Installments', 'lkn-wc-gateway-cielo'); ?>
-                        <span class="required">*</span>
-                    </label>
-                    <select
-                        id="lkn_cc_installments"
-                        name="lkn_cc_installments">
-                        <option
-                            value="1"
-                            selected="1">1 x R$0,00 sem juros</option>
-                    </select>
-                </div>
-            <?php
-            } ?>
-            <div id="lkn-cc-notice"></div>
-            <div class="clear"></div>
-
-            <?php do_action('woocommerce_credit_card_form_end', $this->id); ?>
-
-            <div class="clear"></div>
-
-        </fieldset>
-
-<?php
-
-        do_action('lkn_wc_cielo_remove_cardholder_name', $this);
+        // Include the appropriate template file based on layout option
+        if ($use_modern_layout) {
+            include plugin_dir_path(__FILE__) . 'templates/lkn-cielo-credit-payment-fields-modern-layout.php';
+        } else {
+            include plugin_dir_path(__FILE__) . 'templates/lkn-cielo-credit-payment-fields-default-layout.php';
+        }
     }
 
     /**
@@ -768,9 +665,15 @@ final class LknWCGatewayCieloCredit extends WC_Payment_Gateway
 
         // Card parameters
         $cardNum = preg_replace('/\s/', '', isset($_POST['lkn_ccno']) ? sanitize_text_field(wp_unslash($_POST['lkn_ccno'])) : '');
-        $cardExpSplit = explode('/', preg_replace('/\s/', '', isset($_POST['lkn_cc_expdate']) ? sanitize_text_field(wp_unslash($_POST['lkn_cc_expdate'])) : ''));
-        $cardExp = $cardExpSplit[0] . '/20' . $cardExpSplit[1];
-        $cardExpShort = $cardExpSplit[0] . '/' . $cardExpSplit[1];
+        $cardExpRaw = isset($_POST['lkn_cc_expdate']) ? sanitize_text_field(wp_unslash($_POST['lkn_cc_expdate'])) : '';
+        $cardExpSplit = explode('/', preg_replace('/\s/', '', $cardExpRaw));
+        if (count($cardExpSplit) === 2 && strlen($cardExpSplit[0]) === 2 && strlen($cardExpSplit[1]) === 2) {
+            $cardExp = $cardExpSplit[0] . '/20' . $cardExpSplit[1];
+            $cardExpShort = $cardExpSplit[0] . '/' . $cardExpSplit[1];
+        } else {
+            $cardExp = '';
+            $cardExpShort = '';
+        }
         $cardCvv = isset($_POST['lkn_cc_cvc']) ? sanitize_text_field(wp_unslash($_POST['lkn_cc_cvc'])) : '';
         $cardName = isset($_POST['lkn_cc_cardholder_name']) ? sanitize_text_field(wp_unslash($_POST['lkn_cc_cardholder_name'])) : '';
         $cardName = apply_filters('lkn_wc_cielo_get_cardholder_name', $cardName, $this, $order);

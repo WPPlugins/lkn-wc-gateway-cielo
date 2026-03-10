@@ -14,7 +14,6 @@ final class LknWcCieloCreditBlocks extends AbstractPaymentMethodType
     {
         $this->settings = get_option('woocommerce_lkn_cielo_credit_settings', array());
         $lknWcGateWayCieloCredit = new LknWCGatewayCieloCredit();
-        $lknWcGateWayCieloCredit->initialize_payment_gateway_scripts();
         $this->gateway = $lknWcGateWayCieloCredit;
     }
 
@@ -35,6 +34,46 @@ final class LknWcCieloCreditBlocks extends AbstractPaymentMethodType
         }
 
         $is_pro_plugin_valid = $pro_plugin_active && $pro_license_active && $custom_layout === 'yes' && $pro_plugin_version_valid;
+
+        // Enqueue base styles
+        wp_enqueue_style('lkn-cc-style', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-cc-style.css', array(), LKN_WC_CIELO_VERSION, 'all');
+        wp_enqueue_style('lkn-mask', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-mask.css', array(), LKN_WC_CIELO_VERSION, 'all');
+        
+        // Enqueue mask and installment scripts
+        wp_enqueue_script('lkn-mask-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/formatter.js', array('jquery'), LKN_WC_CIELO_VERSION, false);
+        wp_enqueue_script('lkn-mask-script-load', plugin_dir_url(__FILE__) . '../resources/js/frontend/define-mask.js', array('lkn-mask-script', 'jquery'), LKN_WC_CIELO_VERSION, false);
+        
+        // Setup installment args and scripts
+        $installmentArgs = apply_filters('lkn_wc_cielo_js_credit_args', array('installment_min' => '5'));
+        $order_id = absint(get_query_var('order-pay'));
+        $order = wc_get_order($order_id);
+
+        if ($order) {
+            $currency = $order->get_currency();
+        } else {
+            $currency = get_woocommerce_currency();
+        }
+
+        $installmentArgs['currency'] = $currency;
+
+        if (WC()->session) {
+            WC()->session->set('lkn_cielo_credit_installment', '1');
+        }
+
+        // Recuperar parcela atual da sessão
+        $current_installment = WC()->session ? WC()->session->get('lkn_cielo_credit_installment', '1') : '1';
+
+        wp_enqueue_script('lkn-installment-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-cc-installment.js', array('jquery'), LKN_WC_CIELO_VERSION, false);
+        wp_localize_script('lkn-installment-script', 'lknWCCieloCredit', $installmentArgs);
+        wp_localize_script('lkn-installment-script', 'lknWCCieloCreditConfig', array(
+            'interest_or_discount' => $this->gateway->get_option('interest_or_discount'),
+            'installment_discount' => $this->gateway->get_option('installment_discount')
+        ));
+        wp_localize_script('lkn-installment-script', 'lknWCCieloCreditAjax', array(
+            'ajaxurl' => admin_url('admin-ajax.php'),
+            'nonce' => wp_create_nonce('lkn_payment_fees_nonce'),
+            'current_installment' => $current_installment
+        ));
 
         wp_register_script(
             'lkn_cielo_credit-blocks-integration',
@@ -68,15 +107,20 @@ final class LknWcCieloCreditBlocks extends AbstractPaymentMethodType
             wp_set_script_translations('lkn_cielo_credit-blocks-integration');
         }
 
-        if (has_block('woocommerce/checkout') && $is_pro_plugin_valid) {
+        if ($is_pro_plugin_valid) {
             wp_enqueue_script('lkn-wc-gateway-credit-checkout-layout', plugin_dir_url(__FILE__) . '../resources/js/creditCard/lkn-wc-gateway-checkout-layout.js', array(), LKN_WC_CIELO_VERSION, false);
-            wp_localize_script('lkn-wc-gateway-credit-checkout-layout', 'lknCieloCardIcons', array(
+            
+            // Verificar se os ícones de marca do cartão devem ser exibidos
+            $show_card_brand_icons = isset($this->settings['show_card_brand_icons']) ? $this->settings['show_card_brand_icons'] : 'yes';
+            
+            wp_localize_script('lkn-wc-gateway-credit-checkout-layout', 'lknCieloCreditCardIcons', array(
                 'visa'       => plugin_dir_url(__FILE__) . '../resources/img/visa-icon.svg',
                 'mastercard' => plugin_dir_url(__FILE__) . '../resources/img/mastercard-icon.svg',
                 'amex'       => plugin_dir_url(__FILE__) . '../resources/img/amex-icon.svg',
                 'elo'        => plugin_dir_url(__FILE__) . '../resources/img/elo-icon.svg',
                 'other_card'        => plugin_dir_url(__FILE__) . '../resources/img/other-card.svg',
-                'other_card_alt'    => __('other card', 'lkn-wc-gateway-cielo')
+                'other_card_alt'    => __('other card', 'lkn-wc-gateway-cielo'),
+                'show_card_brand_icons' => $show_card_brand_icons
             ));
             wp_localize_script('lkn-wc-gateway-credit-checkout-layout', 'lknCieloInputIcons', array(
                 'calendar'       => plugin_dir_url(__FILE__) . '../resources/img/calendar.svg',
@@ -113,7 +157,7 @@ final class LknWcCieloCreditBlocks extends AbstractPaymentMethodType
             ));
         }
 
-        if (is_checkout() && has_shortcode(get_the_content(), 'woocommerce_checkout') && !wp_script_is('lkn-payment-method-shortcode', 'enqueued') && !wp_script_is('lkn-payment-method-shortcode', 'done')) {
+        if (is_checkout() && !has_block('woocommerce/checkout') && !wp_script_is('lkn-payment-method-shortcode', 'enqueued') && !wp_script_is('lkn-payment-method-shortcode', 'done')) {
             wp_enqueue_script('lkn-payment-method-shortcode', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-payment-method-shortcode.js', array('jquery'), LKN_WC_CIELO_VERSION, true);
         }
 
