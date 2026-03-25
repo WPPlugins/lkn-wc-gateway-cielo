@@ -4,7 +4,7 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInitd5f9e1d6ce7499b3169cbb1c48eceefd
+class ComposerStaticInit39c7c4b3c2122fbabb3154705e0be0bc
 {
     public static $files = array (
         '3ba97ca81ce36db290399bc0a94d9f79' => __DIR__ . '/..' . '/helgesverre/toon/src/helpers.php',
@@ -39,9 +39,9 @@ class ComposerStaticInitd5f9e1d6ce7499b3169cbb1c48eceefd
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInitd5f9e1d6ce7499b3169cbb1c48eceefd::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInitd5f9e1d6ce7499b3169cbb1c48eceefd::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInitd5f9e1d6ce7499b3169cbb1c48eceefd::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit39c7c4b3c2122fbabb3154705e0be0bc::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit39c7c4b3c2122fbabb3154705e0be0bc::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInit39c7c4b3c2122fbabb3154705e0be0bc::$classMap;
 
         }, null, ClassLoader::class);
     }

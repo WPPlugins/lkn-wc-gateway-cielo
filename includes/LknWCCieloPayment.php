@@ -181,6 +181,13 @@ final class LknWCCieloPayment
         
         // Admin settings card for specific sections
         $this->loader->add_action('admin_enqueue_scripts', $this, 'setup_admin_settings_card');
+        
+        // AJAX hooks for admin functionality
+        $this->loader->add_action('wp_ajax_lkn_cielo_clear_order_logs', $this->lknWcGatewayCieloEndpoint, 'ajax_clear_order_logs');
+        
+        // Partial capture hooks centralized
+        $this->loader->add_action('woocommerce_order_item_add_action_buttons', $this, 'add_partial_capture_button');
+        $this->loader->add_action('wp_ajax_lkn_cielo_partial_capture', $this, 'handle_partial_capture_ajax');
     }
 
     /**
@@ -211,6 +218,8 @@ final class LknWCCieloPayment
 
         $this->loader->add_action('wp_ajax_lkn_get_recent_cielo_orders', $this, 'ajax_get_recent_cielo_orders');
         $this->loader->add_action('wp_ajax_nopriv_lkn_get_recent_cielo_orders', $this, 'ajax_get_recent_cielo_orders');
+
+        $this->loader->add_action('wp_ajax_lkn_dismiss_fraud_notice', $this, 'ajax_dismiss_fraud_notice');
 
         $this->loader->add_action('woocommerce_review_order_after_order_total', $this, 'display_payment_installment_info');
     }
@@ -722,7 +731,18 @@ final class LknWCCieloPayment
      */
     public function lkn_admin_notice(): void
     {
-        if (!file_exists(WP_PLUGIN_DIR . '/fraud-detection-for-woocommerce/fraud-detection-for-woocommerce.php') && (!is_plugin_active('integration-rede-for-woocommerce/integration-rede-for-woocommerce.php') && !is_plugin_active('woo-rede/integration-rede-for-woocommerce.php'))) {
+        // Verificar se usuario já dispensou a notificação
+        $notice_dismissed = get_option('lkn_fraud_notice_dismissed', 'no');
+        
+        if ($notice_dismissed === 'no' && !file_exists(WP_PLUGIN_DIR . '/fraud-detection-for-woocommerce/fraud-detection-for-woocommerce.php') && (!is_plugin_active('integration-rede-for-woocommerce/integration-rede-for-woocommerce.php') && !is_plugin_active('woo-rede/integration-rede-for-woocommerce.php'))) {
+            // Enfileirar script para dismiss da notificação
+            wp_enqueue_script('lkn-cielo-dismiss-notice', LKN_WC_GATEWAY_CIELO_DIR_URL . 'resources/js/admin/lkn-dismiss-fraud-notice.js', array('jquery'), LKN_WC_CIELO_VERSION, true);
+            wp_localize_script('lkn-cielo-dismiss-notice', 'lknCieloDismissNotice', array(
+                'ajax_url' => admin_url('admin-ajax.php'),
+                'nonce' => wp_create_nonce('lkn_dismiss_fraud_notice_nonce'),
+                'action' => 'lkn_dismiss_fraud_notice'
+            ));
+            
             require LKN_WC_GATEWAY_CIELO_DIR . 'includes/views/notices/LknWcCieloDownloadNotice.php';
         }
     }
@@ -778,6 +798,7 @@ final class LknWCCieloPayment
     public function lkn_wc_cielo_plugin_row_meta($plugin_meta, $plugin_file)
     {
         $new_meta_links['setting'] = sprintf(
+            // translators: %1$s is the settings URL, %2$s is the settings text
             '<a href="%1$s">%2$s</a>',
             admin_url('admin.php?page=wc-settings&tab=checkout'),
             __('Settings', 'lkn-wc-gateway-cielo')
@@ -799,6 +820,7 @@ final class LknWCCieloPayment
         );
 
         // Crie o novo link de meta
+        // translators: %1$s is the pro version URL, %2$s is the link text
         $new_meta_link = sprintf('<a href="%1$s">%2$s</a>', $url, $link_text);
 
         // Adicione o novo link ao array de metadados do plugin
@@ -1236,6 +1258,116 @@ final class LknWCCieloPayment
             }
         } catch (Exception $e) {
             return null;
+        }
+    }
+
+    /**
+     * Centralized partial capture button handler
+     * Determines the correct gateway based on the order's payment method
+     */
+    public function add_partial_capture_button($order_id)
+    {
+        // Guarantee order_id is an integer
+        if (is_object($order_id)) {
+            $order_id = $order_id->get_id();
+        }
+        $order_id = intval($order_id);
+        
+        $order = wc_get_order($order_id);
+        
+        if (!$order) {
+            return;
+        }
+        
+        $payment_method = $order->get_payment_method();
+        
+        // Only process Cielo gateways
+        if (!in_array($payment_method, ['lkn_cielo_credit', 'lkn_cielo_debit'])) {
+            return;
+        }
+        
+        // Get the appropriate gateway instance
+        $gateway = null;
+        if ($payment_method === 'lkn_cielo_credit') {
+            $gateway = new LknWCGatewayCieloCredit();
+        } elseif ($payment_method === 'lkn_cielo_debit') {
+            $gateway = new LknWCGatewayCieloDebit();
+        }
+        
+        if ($gateway && method_exists($gateway, 'add_partial_capture_button')) {
+            $gateway->add_partial_capture_button($order_id);
+        }
+    }
+
+    /**
+     * AJAX handler to dismiss fraud detection notice
+     */
+    public function ajax_dismiss_fraud_notice()
+    {
+        // Verificar nonce de segurança
+        if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), 'lkn_dismiss_fraud_notice_nonce')) {
+            wp_send_json_error(array('message' => __('Security check failed', 'lkn-wc-gateway-cielo')));
+            return;
+        }
+
+        // Verificar permissões de usuário
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('message' => __('Insufficient permissions', 'lkn-wc-gateway-cielo')));
+            return;
+        }
+
+        // Atualizar opção para dispensar a notificação
+        $updated = update_option('lkn_cielo_fraud_notice_dismissed', 'yes');
+
+        if ($updated) {
+            wp_send_json_success(array('message' => __('Notice dismissed successfully', 'lkn-wc-gateway-cielo')));
+        } else {
+            wp_send_json_error(array('message' => __('Failed to dismiss notice', 'lkn-wc-gateway-cielo')));
+        }
+    }
+
+    /**
+     * Centralized partial capture AJAX handler
+     * Routes the request to the appropriate gateway based on order payment method
+     */
+    public function handle_partial_capture_ajax()
+    {
+        // Get order_id from POST data
+        $order_id = isset($_POST['order_id']) ? intval(sanitize_text_field(wp_unslash($_POST['order_id']))) : 0;
+        
+        if (empty($order_id)) {
+            wp_send_json_error(__('Order ID is required', 'lkn-wc-gateway-cielo'));
+            return;
+        }
+        
+        $order = wc_get_order($order_id);
+        
+        if (!$order) {
+            wp_send_json_error(__('Order not found', 'lkn-wc-gateway-cielo'));
+            return;
+        }
+        
+        $payment_method = $order->get_payment_method();
+        
+        // Only process Cielo gateways
+        if (!in_array($payment_method, ['lkn_cielo_credit', 'lkn_cielo_debit'])) {
+            wp_send_json_error(__('Invalid payment gateway', 'lkn-wc-gateway-cielo'));
+            return;
+        }
+        
+        // Get the appropriate gateway instance
+        $gateway = null;
+        if ($payment_method === 'lkn_cielo_credit') {
+            $gateway = new LknWCGatewayCieloCredit();
+        } elseif ($payment_method === 'lkn_cielo_debit') {
+            $gateway = new LknWCGatewayCieloDebit();
+        }
+        
+        if ($gateway && method_exists($gateway, 'handle_partial_capture_ajax')) {
+            // Call the gateway specific method
+            $gateway->handle_partial_capture_ajax();
+        } else {
+            wp_send_json_error(__('Gateway method not found', 'lkn-wc-gateway-cielo'));
         }
     }
 }

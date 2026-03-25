@@ -27,9 +27,11 @@ if (! defined('ABSPATH')) {
     
     <div class="cielo-debit-fields-wrapper">
         <?php if ('yes' === $show_card_animation) { ?>
-        <div
-            id="cielo-debit-card-animation"
-            class="card-wrapper card-animation"></div>
+        <div class="lkn-cielo-animated-card-container">
+            <div
+                id="cielo-debit-card-animation"
+                class="card-wrapper card-animation"></div>
+        </div>
         <?php } ?>
         <div class="wc-payment-cielo-form-fields">
     <input
@@ -275,6 +277,7 @@ if (! defined('ABSPATH')) {
 
     <?php do_action('woocommerce_credit_card_form_start', $gateway_id); ?>
 
+    <?php if ($this->get_option('show_cardholder_name', 'no') !== 'yes') : ?>
     <div class="form-row form-row-wide">
         <label
             for="lkn_dc_cardholder_name"><?php esc_html_e('Card Holder Name', 'lkn-wc-gateway-cielo'); ?>
@@ -289,6 +292,10 @@ if (! defined('ABSPATH')) {
             data-placeholder="<?php echo $placeholder_enabled ? esc_attr('John Doe') : ''; ?>"
             class="lkn-wc-gateway-cielo-input">
     </div>
+    <?php else : ?>
+    <!-- Campo virtual para concatenação first_name + last_name -->
+    <input type="hidden" id="complete_name_lkn_cielo_debit" name="lkn_virtual_name_debit" />
+    <?php endif; ?>
 
     <div class="form-row form-row-wide">
         <label
