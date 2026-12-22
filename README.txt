@@ -2,10 +2,10 @@
 Contributors: linknacional
 Donate link: https://www.linknacional.com.br/wordpress/woocommerce/cielo/
 Tags: pagamento, cielo, pix, woocommerce, creditcard
-Requires at least: 5.7
-Tested up to: 6.9
-Stable tag: 1.30.4
-Requires PHP: 8.0
+Requires at least: 6.0
+Tested up to: 7.1
+Stable tag: 1.39.3
+Requires PHP: 8.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -13,7 +13,7 @@ Payment Gateway for Cielo API for WooCommerce - PIX, Google Pay, Credit Card and
 
 == Description ==
 
-The **Cielo for WooCommerce** plugin is a robust payment gateway designed to seamlessly integrate your [WooCommerce](https://www.linknacional.com.br/wordpress/woocommerce/) store with [Cielo](https://www.linknacional.com.br/wordpress/woocommerce/cielo/), one of Brazil's leading payment processors. With this plugin, you can empower your customers to pay using popular methods like PIX, Google Pay, and securely process both **credit** and **debit cards**, all while leveraging **3DS support** for fast and protected transactions.
+The **Cielo for WooCommerce** plugin for [WordPress](https://www.linknacional.com.br/wordpress/) is a robust payment gateway designed to seamlessly integrate your [WooCommerce](https://www.linknacional.com.br/wordpress/woocommerce/) store with [Cielo](https://www.linknacional.com.br/wordpress/woocommerce/cielo/), one of Brazil's leading payment processors. With this plugin, you can empower your customers to pay using popular methods like PIX, Google Pay, and securely process both **credit** and **debit cards**, all while leveraging **3DS support** for fast and protected transactions.
 
 Setting up the plugin is straightforward, allowing you to quickly enable the main card brands accepted by Cielo API. It integrates natively with WooCommerce, ensuring a smooth and efficient checkout experience for your customers.
 
@@ -25,28 +25,33 @@ Setting up the plugin is straightforward, allowing you to quickly enable the mai
 * Intuitive configuration directly within the WooCommerce dashboard;
 * Compatible with all major card brands accepted by Cielo.
 
-**Unlock More with the PRO Version**
+**UNLOCK MORE WITH THE PRO VERSION**
+
 Beyond the capabilities of the free version, the [Cielo API PRO for WooCommerce](https://www.linknacional.com.br/wordpress/woocommerce/cielo/) offers an extensive array of advanced features to broaden your store’s payment options and refine your transaction management:
 
-* **Full and partial refunds** managed effortlessly from the WooCommerce dashboard;
-* Support for **international currency payments**, expanding your global reach;
-* **Recurring payments**, perfect for subscriptions, memberships, and installment plans;
-* Advanced **PIX integration** for instant payments with additional controls;
-* The flexibility to offer **installments up to 18x**, providing more choice for customers;
-* Precise configuration of the **maximum number of installments** and **minimum installment amount**, giving you greater control over payment terms;
-* Integration with Boleto Bancário, a popular offline payment method in Brazil;
-* And many more features and frequent updates to keep your store at the cutting edge.
+* **Full and partial refunds** managed effortlessly directly from your WooCommerce dashboard.
+* **Card tokenization** support via Cielo, allowing logged-in customers to securely save their card details for one-click future purchases and automatic recurring payments.
+* Support for **international currency payments**, expanding your global reach.
+* **Recurring payments**, perfect for WooCommerce Subscriptions, memberships, and installment plans.
+* Advanced **PIX integration** for instant payments with additional controls.
+* The flexibility to offer **installments up to 18x**, providing more choices for your customers.
+* Precise configuration of the **maximum number of installments** and **minimum installment amount**, giving you greater control over payment terms.
+* **One-Click Buy**, allowing users to check out quickly using cards saved to their account.
+* **Transaction details** for in-depth analysis and statistics.
+* **Boleto Bancário integration**, supporting one of the most popular offline payment methods in Brazil.
+* Plus many more features and frequent updates to keep your store at the cutting edge.
 
 With the [CIELO PRO version](https://www.linknacional.com.br/wordpress/woocommerce/cielo/), you gain access to a comprehensive and powerful solution designed to manage all transaction types efficiently, delivering a more convenient and personalized shopping experience for your customers.
 
 [youtube https://www.youtube.com/watch?v=5mYIEC9V254]
 
-** Recommended Plugins **
-* [Link Invoice Payment for WooCommerce](https://wordpress.org/plugins/invoice-payment-for-woocommerce/) - Integrate custom payment methods and offer invoice-based payments in your WooCommerce store.
-* [Shipping Calculator for Brazil](https://wordpress.org/plugins/woo-better-shipping-calculator-for-brazil/) - Provide accurate freight calculation for Brazilian addresses directly in your WooCommerce checkout.
+**Recommended Plugins**
+* [Link Invoice Payment for WooCommerce](https://wordpress.org/plugins/invoice-payment-for-woocommerce/) - Integrate custom payment methods and offer invoice-based payments, discounts, subscriptions in your WooCommerce store.
+* [Shipping Calculator for Brazil](https://wordpress.org/plugins/woo-better-shipping-calculator-for-brazil/) - Provide accurate freight calculation and Brazilian Fields directly in your WooCommerce checkout.
+* [Fraud and Scam Detection](https://wordpress.org/plugins/fraud-and-scam-detection-for-woocommerce/) - Protect your online store by adding a verification layer to your WooCommerce checkout and block by emails, IPs, telephones numbers.
+* [Checkout Brazilian Fields](https://wordpress.org/plugins/woo-better-shipping-calculator-for-brazil/) - Adds essential Brazilian checkout fields to WooCommerce, such as CPF, CNPJ, and others, ensuring better compatibility for issuing fiscal receipts.
 
 **Dependencies**
-
 Payment Gateway for Cielo API on WooCommerce plugin is dependent on WooCommerce plugin, please make sure WooCommerce is installed and properly configured before starting Payment Gateway for Cielo API on WooCommerce installation.
 
 This plugin uses the Cielo API 3.0 to process payments. [terms of service](https://www.cielo.com.br/termos-condicoes-de-uso/) and [privacy policy](https://ri.cielo.com.br/estatuto-social-e-politicas-old/politica-de-privacidade-de-dados/).
@@ -111,6 +116,151 @@ CIELO API PIX, credit card, debit payment for WooCommerceCIELO API PIX, credit c
 7. Debit card front page with payment fields.
 
 == Changelog ==
+
+= 1.39.3 =
+** 22/12/2026 **
+* New: "Fee or Discount" field on the Card tab (credit and debit) and General tab (PIX and Google Pay) of the Cielo gateway settings, with description and title tip, pointing to the Link Invoice Payment for WooCommerce plugin: when active it opens the fee/discount tab, when installed but inactive it asks to activate, and when missing it shows the install button. Install/activate runs over AJAX with a progress bar, redirects to the fee/discount tab (or login when unavailable), and shows a success/error notice.
+* Tweak: removed the fee or discount fields from the Cielo gateways (credit, debit and PIX). The feature now lives in the Link Invoice Payment for WooCommerce plugin, and the gateway settings page points to its installation.
+
+= 1.39.2 =
+** 17/12/2026 **
+* New: fee or discount fields on each gateway settings page (credit, debit and PIX). On the free plan they appear as a preview with the PRO badge, without effect; the calculation is exclusive to the PRO plugin with an active license and adds up with the one configured in the Invoice plugin.
+* Tweak: the fee or discount select keeps its width when opened/closed (no longer shrinks because of the Invoice plugin CSS).
+* New: "Changelog" link at the end of the plugin row on the Plugins screen (fixed label "Changelog", not translated), pointing to the plugin changelog on WordPress.org.
+* Fix: the fraud-detection recommendation notice now uses its own Cielo AJAX action (the previous one was shared with woo-rede), so dismissing one plugin no longer affects the other.
+* Fix: prevents the `Undefined array key "person_type"` warning on the PIX CPF/CNPJ fields when the Brazilian Market settings are empty.
+
+= 1.39.1 =
+** 17/12/2026 **
+* Fix: the WhatsApp support button sent the gateway credentials (`client_id`, `client_secret`, `establishment_code` and, on the Pix/Boleto PRO gateways, `webhook_key`/`webhook_value`) unmasked in the message. Every credential is now censored with asterisks, keeping only the first and last characters; empty or incomplete fields no longer leak the value.
+* Fix: the support message on the transactions screen now reports the free and PRO plugin versions. It used to show `vN/A` and `Plugin dependente: N/A` because the version is no longer stored in the transaction metadata; it now uses the version installed on the site, keeping the version of the time in parentheses when the legacy metadata has it.
+* Fix: zeroed shipping and interest/discount values were shown as `N/A` in the transactions support message; zero now prints as zero.
+* Tweak: the TID/PaymentId is now sent in full in the transactions support message (it is the transaction identifier support uses to find the transaction at Cielo, not a credential).
+
+= 1.39.0 =
+** 25/11/2026 **
+* New: "Automatic Refund on Cancellation" option on the credit and debit gateways (PRO). When enabled, cancelling a paid order issues a full refund through Cielo. On the free plan the option is shown with the PRO badge as a preview, without effect.
+* Tweak: the refund permission check now goes through the `lkn_wc_cielo_user_can_refund` filter, so the PRO can refund orders outside an admin session (customer-initiated cancellation or cron).
+
+= 1.38.3 =
+** 26/10/2026 **
+* Fix: the Pix description (and the equivalent field in the PRO plugin) no longer stays frozen in English. The default text is no longer written to the database: it is resolved through the translation on every request, so the language follows the WordPress installation. Custom texts saved with an active PRO license are kept unchanged.
+* Tweak: the debit saved-cards look (list and "Add Card" button) moved out of the inline `style` in the templates and in the Blocks component into the plugin CSS, with `!important`, so the theme cannot override background, text color, border, radius and typography.
+* Fix: on the shortcode checkout, placing an order with a saved card selected left the button stuck on "Processing..." and never sent the order. The submit button was disabled and then clicked while disabled, which the browser ignores.
+* Fix: on the shortcode checkout, the custom "Place order" button locked the submit before starting the 3DS authentication, so no order was sent when placing the order.
+* Fix: the saved card charged could differ from the one displayed when an expired card was in the list (the button index stopped matching the stored record). When the selected card was not found, the flow proceeded to charge with an empty token instead of stopping.
+* Tweak: the "PRO" badge on PRO-only fields now sits next to the title on every gateway (the PIX fields used to show a red notice below the field). That notice became the badge tooltip.
+
+= 1.38.2 =
+** 20/10/2026 **
+* Fix: credit, debit and Google Pay payments were not processed when the customer created an account during checkout (guest checkout disabled). WooCommerce logs the customer in mid-request, which invalidated the gateway form nonce and rejected the order with "Nonce verification failed, try reloading the page". The nonce is now accepted in both contexts.
+
+= 1.38.1 =
+** 05/10/2026 **
+* Fix: infinite redirect loop (ERR_TOO_MANY_REDIRECTS) when another LKN plugin also opens its onboarding screen in the same request.
+* Fix: the close button (✕) of the PRO update screen now permanently dismisses the follow-up notice.
+* Fix: the "Update PRO plugin" button no longer interferes with another LKN gateway when both are active (JS global and click handler isolated per plugin).
+
+= 1.38.0 =
+** 29/09/2026 **
+* Fix: Declined payment messages now follow the Cielo/ABECS standard.
+* Added: PRO features replicated as demonstration fields (PRO badge) on the free plan, interactive and without saving to the real options.
+* Adjustment: BIN validation (whitelist) decides only by the online query, with a retry and block when Cielo does not respond; without the option, uses only the offline query.
+* Adjustment: card brand query endpoint separates online and offline flows and shows an alert at checkout when the online query fails.
+* Adjustment: whitelist messages now inform the allowed brands/types.
+* Added: compact card layout (shortcode and Blocks) and standard/modern/compact style option.
+* Added: "Fields" visual editor with checkout preview per type (Blocks/Shortcode) and per-layout label/placeholder editing (PRO).
+* Added: BIN query test when enabling the feature, confirming it works with a Cielo configuration link.
+* Added: layout images per checkout type, with gallery enlargement (WordPress lightbox).
+* Adjustment: standardized fields and finish-order button; gray input placeholders.
+
+= 1.37.2 =
+** 08/09/2026 **
+* Fix: MPI900 error (network/HTTP failure) handling in the 3DS authentication flow.
+* Tweak: Improvements to the 3DS authentication system.
+
+= 1.37.1 =
+** 24/08/2026 **
+* Fix: Adjusted the 3DS system in shortcode/classic and block (Gutenberg) checkout.
+* Fix: Adjusted card brand display in block (Gutenberg) checkout.
+* Tweak: Fixes to the finish payment button (default option and centering).
+* Tweak: Removed inline CSS.
+
+= 1.37.0 =
+** 18/08/2026 **
+* Added: Separate 3DS MPI script per environment (production/sandbox).
+
+= 1.36.3 =
+** 18/08/2026 **
+* Fix: Adjusted 3DS authentication token generation.
+
+= 1.36.2 =
+** 13/08/2026 **
+* Added: Alert for upfront payment with interest.
+
+= 1.36.1 =
+** 12/08/2026 **
+* Fix: Adjustment to the interest/installment generation system.
+
+= 1.36.0 =
+** 11/08/2026 **
+* Fix: Adjusted the card type warning when saving metadata in the credit-only payment gateway.
+* New: Option to show or hide the checkout button in the debit/credit payment gateway.
+* Fix: Adjusted the loading validation for the debit payment gateway on order-pay.
+
+= 1.35.1 =
+** 04/08/2026 **
+* Fix: 3DS system correction.
+
+= 1.35.0 =
+** 07/07/2026 **
+* New: Card token payment system in shortcode/classic checkout.
+* New: Metadata on order page.
+* Tweak: Removed the save card checkbox outside of block.
+
+= 1.34.0 =
+** 02/07/2026 **
+* Adjustment: compatibility with WooCommerce Subscription.
+
+= 1.33.6 =
+** 25/06/2026 **
+* Adjustment: test version in the documentation.
+
+= 1.33.5 =
+** 24/06/2026 **
+* Adjustment: 3DS validation.
+
+= 1.33.4 =
+** 12/06/2026 **
+* Fix: Nonce verification.
+
+= 1.33.3 =
+** 11/06/2026 **
+* Fix: Completion of required fields for 3DS.
+
+= 1.33.2 =
+** 01/06/2026 **
+* Fix: Nonce verification when placing an order.
+
+= 1.33.1 =
+** 27/05/2026 **
+* New icons.
+
+= 1.33.0 =
+** 13/05/2026 **
+* Add tokenized card payments.
+
+= 1.32.1 =
+** 07/05/2026 **
+* Adjustment to the credit card installment reset process.
+
+= 1.32.0 =
+** 05/05/2026 **
+* Add of checkbox to save token in 3DS.
+
+= 1.31.0 =
+** 10/04/2026 **
+* Add compatibility for recurring payments with the invoices plugin.
 
 = 1.30.4 =
 ** 02/04/2026 **
@@ -449,6 +599,24 @@ CIELO API PIX, credit card, debit payment for WooCommerceCIELO API PIX, credit c
 * Plugin launch.
 
 == Upgrade Notice ==
+
+= 1.39.3 =
+* New "Fee or Discount" field on the General tab of the Cielo gateway settings pointing to the Link Invoice Payment for WooCommerce plugin (open settings, activate or install).
+
+= 1.39.2 =
+* New fee/discount preview fields with PRO badge on the gateways; new "Changelog" link on the Plugins screen; fix to the fraud notice AJAX action and to the PIX `person_type` warning.
+
+= 1.39.1 =
+* Fix: credentials are no longer sent unmasked in the WhatsApp support message.
+
+= 1.39.0 =
+* New: automatic refund when an order is cancelled (PRO), plus the refund permission filter used by the PRO plugin.
+
+= 1.38.3 =
+* Fix: the Pix description no longer stays frozen in English; it now follows the site language.
+
+= 1.38.2 =
+* Fix: card and Google Pay payments are no longer rejected with a nonce error when the customer creates an account while placing the order.
 
 = 1.0.0 =
 * Plugin launch.

@@ -1,13 +1,13 @@
 #lkn_dcno {
-    line-height: 1.6em;
+    line-height: 1 !important;
 }
 
 #lkn_dc_expdate {
-    line-height: 1.6em;
+    line-height: 1 !important;
 }
 
 #lkn_dc_cvc {
-    line-height: 1.6em;
+    line-height: 1 !important;
 }
 
 .form-row {
@@ -15,22 +15,289 @@
     flex-direction: column;
 }
 
+/* Espaço entre os campos do layout PADRÃO do shortcode (débito). Aplica
+   margin-top a todas as linhas, EXCETO a do nome do titular do cartão. Só o
+   fieldset do formulário do gateway (não afeta billing/shipping do checkout). */
+#wc-lkn_cielo_debit-cc-form .form-row:not(:has(#lkn_dc_cardholder_name)) {
+    margin-top: 8px;
+}
+
 .lkn-wc-gateway-cielo-input{
+    height: 50px !important;
     width: 100% !important;
     box-sizing: border-box !important;
+    border-radius: 8px !important;
     padding: .5em .8em !important;
-    line-height: 1.6em;
-    font-size: 1rem !important;
+    line-height: 1 !important;
+    font-size: 14px !important;
     margin: 0px !important;
+    /* Força fundo branco sobre o background do tema. */
+    background-color: #fff !important;
 }
 
 .input-select {
-    font-size: 1rem !important;
+    font-size: 14px !important;
     background-size: .8em !important;
     padding: .5em .8em !important;
+    background-color: #fff !important;
+}
+
+/* Placeholder dos inputs de cartão do débito sempre em CINZA — muitos temas
+   deixam o placeholder escuro (quase preto). Cobre os dois modos de checkout:
+   o shortcode (fieldset #wc-lkn_cielo_debit-cc-form) e os Blocos (container
+   #radio-control-…__content), em todos os templates (padrão/moderno/compacto).
+   Só nos inputs — o select não tem placeholder. */
+#wc-lkn_cielo_debit-cc-form input::placeholder,
+#radio-control-wc-payment-method-options-lkn_cielo_debit__content input::placeholder {
+    color: #adb5bd !important;
+    opacity: 1 !important;
 }
 
 .debit-card-description {
     text-align: center;
-    margin-bottom: 20px;
+    font-size: 11.2px;
+    color: #8e9ba8;
+    margin: 12px 0 0;
+}
+
+/* Descrição dos Blocos (débito) — renderizada em TODOS os layouts (basic/modern/
+   compact); a regra fica aqui (arquivo carregado em todos) e não no CSS do
+   moderno, que só carrega nesse layout. */
+.lkn-cielo-credit-debit-description {
+    width: 100% !important;
+    text-align: center !important;
+    padding: 0px 10px !important;
+    margin-top: 12px;
+}
+
+.lkn-cielo-credit-debit-description p {
+    font-size: 11.2px !important;
+    color: #8e9ba8 !important;
+}
+
+/* Descrição no rodapé do layout moderno do débito (0.8rem, cinza).
+   Escopado ao débito para não afetar o gateway de crédito. */
+.lkn-debit-modern-layout .submit-description {
+    text-align: center;
+    color: #8e9ba8;
+    font-size: 11.2px !important;
+    font-style: normal;
+}
+
+.lkn-debit-submit-section {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    /* O espaçamento de 18px fica no próprio botão; o wrapper não adiciona margem. */
+    margin-top: 0;
+    margin-bottom: 16px;
+}
+
+/* Select de parcelas (Blocks): espaço acima, sobrepõe o reset de margin do WooCommerce Blocks. */
+.lkn_cielo_debit_select,
+.lkn_cielo_credit_select {
+    margin-top: 12px !important;
+}
+
+/* Botão de envio em processamento (3DS): cinza + não clicável. */
+.lkn-btn-loading,
+.lkn-btn-loading:disabled {
+    opacity: 0.7 !important;
+    cursor: wait !important;
+}
+
+#cielo-debit-submit-btn:disabled {
+    background-color: #6c757d !important;
+    border-color: #6c757d !important;
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+/* Padronização: select do formulário clássico com 50px de altura e borda 8px. */
+#wc-lkn_cielo_debit-cc-form .input-select {
+    height: 50px !important;
+    box-sizing: border-box !important;
+    border-radius: 8px !important;
+    line-height: 1 !important;
+    background-color: #fff !important;
+}
+
+/* Label do shortcode clássico (padrão e moderno) — 0.9rem. */
+#wc-lkn_cielo_debit-cc-form label {
+    font-size: 12.6px;
+}
+
+/* Botão finalizar do shortcode padrão (Padrão/Moderno): 50px + borda 8px. */
+#cielo-debit-submit-btn {
+    width: 100% !important;
+    height: 50px !important;
+    box-sizing: border-box !important;
+    border-radius: 8px !important;
+    /* Mesmo espaçamento (18px) acima do botão de finalizar em todos os templates. */
+    margin-top: 18px !important;
+    border: 1px solid #2557a3 !important;
+    background-color: #306FC5 !important;
+    color: #fff !important;
+    font-size: 14px !important;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.3s ease-in-out;
+}
+
+#cielo-debit-submit-btn:hover {
+    background-color: #2557a3 !important;
+    color: #fff !important;
+}
+
+/* Botões de finalizar do Cielo (débito) sempre em CAIXA ALTA — vale para o
+   checkout (blocks/classic) e para o preview do admin (mesmo arquivo enfileirado).
+   #sendOrder = blocos; .cielo-submit-button = modern/compact shortcode;
+   #cielo-debit-submit-btn = shortcode padrão. */
+#sendOrder,
+.cielo-submit-button,
+#cielo-debit-submit-btn {
+    text-transform: uppercase !important;
+}
+
+/* #sendOrder (button de finalizar dos Blocos): garante 1rem também no layout
+   Basic, onde esse é o único arquivo do Cielo carregado (além do basic-layout). */
+#sendOrder {
+    font-size: 14px !important;
+}
+
+/* Selects (tipo de cartão / parcelas) no Gutenberg do débito (standard e
+   modern): 1.2rem — só os selects. Escopado ao container do método (blocks). */
+#radio-control-wc-payment-method-options-lkn_cielo_debit__content .wc-block-components-sort-select__select {
+    font-size: 16.8px !important;
+}
+
+/* ==========================================================================
+ * Cartões salvos (débito) — lista de cartões e botão "Adicionar Cartão"
+ * --------------------------------------------------------------------------
+ * Esse visual vivia em style="" inline nos 3 templates do shortcode
+ * (default/modern/compact) e no componente React dos Blocos. Foi centralizado
+ * aqui para ter uma fonte de verdade e, principalmente, para o tema não
+ * sobrescrever fundo, cor do texto, borda, raio, tipografia, padding etc.
+ *
+ * Escopo: .lkn-cielo-saved-card-btn / .lkn-cielo-saved-card-* — não toca em
+ * nenhum outro botão do checkout.
+ *
+ * Para personalizar (ex.: trocar a cor), basta uma regra própria com
+ * !important e especificidade >= a daqui, carregada depois deste arquivo:
+ *   .lkn-cielo-saved-card-btn { color: #16a34a !important; }
+ * ========================================================================== */
+
+/* Lista (clássico/shortcode e Blocos). */
+.lkn-cielo-saved-cards-list,
+.lkn-cielo-saved-cards-flex {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 10px !important;
+    width: 100% !important;
+    margin: 0 0 10px !important;
+    padding: 0 !important;
+    list-style: none !important;
+}
+
+/* Nos Blocos o espaço abaixo da lista era maior (30px). */
+#radio-control-wc-payment-method-options-lkn_cielo_debit__content .lkn-cielo-saved-cards-list {
+    margin-bottom: 30px !important;
+}
+
+/* Botão de cartão salvo. O bloco abaixo neutraliza o estilo de `button` do
+   tema (Astra, WooCommerce, etc.) antes de aplicar o visual do plugin. */
+.lkn-cielo-saved-card-btn {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 10px !important;
+    box-sizing: border-box !important;
+    width: 225px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 10px 18px !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    color: #2563eb !important;
+    font-family: inherit !important;
+    font-size: 16px !important;
+    font-weight: 500 !important;
+    font-style: normal !important;
+    line-height: 1.2 !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+    text-decoration: none !important;
+    text-align: left !important;
+    white-space: normal !important;
+    cursor: pointer !important;
+    outline: none !important;
+    transition: all .2s !important;
+}
+
+/* Selecionado (o PHP e o React marcam a mesma classe `.selected`). */
+.lkn-cielo-saved-card-btn.selected {
+    outline: 2px solid #2563eb !important;
+    outline-offset: 0 !important;
+    background-color: transparent !important;
+}
+
+/* Botão "Adicionar Cartão": conteúdo centralizado (sem a bandeira à esquerda). */
+.lkn-cielo-add-card-btn {
+    justify-content: center !important;
+}
+
+.lkn-cielo-saved-card-btn:focus,
+.lkn-cielo-saved-card-btn:hover {
+    background-color: transparent !important;
+    text-decoration: none !important;
+}
+
+/* Bandeira. */
+.lkn-cielo-saved-card-btn img {
+    display: inline-block !important;
+    height: 40px !important;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 8px 0 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    vertical-align: middle !important;
+}
+
+/* Nome da bandeira e os 4 últimos dígitos. */
+.lkn-cielo-saved-card-btn .lkn-cielo-saved-card-brand {
+    font-weight: 600 !important;
+}
+
+.lkn-cielo-saved-card-btn .lkn-cielo-saved-card-digits {
+    margin-left: 6px !important;
+}
+
+/* Símbolo "＋" do botão "Adicionar Cartão". */
+.lkn-cielo-saved-card-btn .lkn-cielo-add-card-icon {
+    font-size: 22px !important;
+    margin-right: 8px !important;
+    line-height: 1 !important;
+}
+
+/* Wrapper do botão "Adicionar Cartão" (só nos templates do shortcode). */
+.lkn-cielo-add-card-wrapper {
+    display: flex !important;
+    justify-content: center !important;
+    margin: 0 0 20px !important;
+    padding: 0 !important;
 }

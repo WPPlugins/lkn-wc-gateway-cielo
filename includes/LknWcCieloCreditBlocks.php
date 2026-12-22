@@ -24,24 +24,27 @@ final class LknWcCieloCreditBlocks extends AbstractPaymentMethodType
 
     public function get_payment_method_script_handles()
     {
-        $custom_layout = isset($this->settings['checkout_layout']) ? $this->settings['checkout_layout'] : 'default';
         $pro_plugin_active = function_exists('is_plugin_active') && is_plugin_active('lkn-cielo-api-pro/lkn-cielo-api-pro.php');
         $pro_license_active = get_option('lkn_cielo_pro_license_boolean', false);
         $pro_plugin_version_valid = defined('LKN_CIELO_API_PRO_VERSION') && version_compare(LKN_CIELO_API_PRO_VERSION, '1.20.2', '>=');
 
-        if ($custom_layout === 'default' && $pro_plugin_active && $pro_license_active) {
-            $custom_layout = "yes";
-        }
+        $is_pro_plugin_valid = $pro_plugin_active && $pro_license_active && $pro_plugin_version_valid;
 
-        $is_pro_plugin_valid = $pro_plugin_active && $pro_license_active && $custom_layout === 'yes' && $pro_plugin_version_valid;
+        // Gate exclusivo para carregar os scripts de UI do layout moderno
+        $checkout_layout = isset($this->settings['checkout_layout']) ? $this->settings['checkout_layout'] : 'no';
+        $use_modern_layout = $is_pro_plugin_valid && $checkout_layout === 'yes';
 
         // Enqueue base styles
         wp_enqueue_style('lkn-cc-style', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-cc-style.css', array(), LKN_WC_CIELO_VERSION, 'all');
         wp_enqueue_style('lkn-mask', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-mask.css', array(), LKN_WC_CIELO_VERSION, 'all');
+
+        // Label flutuante (Gutenberg): mantém `is-active` nos campos (o TextInput
+        // de Blocos não o faz de forma confiável). Cobre standard e modern.
+        wp_enqueue_script('lkn-cielo-floating-label', plugin_dir_url(__FILE__) . '../resources/js/debitCard/lkn-cielo-floating-label.js', array(), LKN_WC_CIELO_VERSION, true);
         
-        // Enqueue mask and installment scripts
-        wp_enqueue_script('lkn-mask-script', plugin_dir_url(__FILE__) . '../resources/js/frontend/formatter.js', array('jquery'), LKN_WC_CIELO_VERSION, false);
-        wp_enqueue_script('lkn-mask-script-load', plugin_dir_url(__FILE__) . '../resources/js/frontend/define-mask.js', array('lkn-mask-script', 'jquery'), LKN_WC_CIELO_VERSION, false);
+        // Padronização dos campos de cartão (número/validade/CVC) no checkout em Blocos.
+        wp_enqueue_script('lkn-card-fields', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-card-fields.js', array(), LKN_WC_CIELO_VERSION, true);
+        wp_enqueue_script('lkn-card-fields-blocks', plugin_dir_url(__FILE__) . '../resources/js/frontend/lkn-card-fields-blocks.js', array('lkn-card-fields'), LKN_WC_CIELO_VERSION, true);
         
         // Setup installment args and scripts
         $installmentArgs = apply_filters('lkn_wc_cielo_js_credit_args', array('installment_min' => '5'));
@@ -107,9 +110,13 @@ final class LknWcCieloCreditBlocks extends AbstractPaymentMethodType
             wp_set_script_translations('lkn_cielo_credit-blocks-integration');
         }
 
-        if ($is_pro_plugin_valid) {
+        if ($use_modern_layout) {
             wp_enqueue_script('lkn-wc-gateway-credit-checkout-layout', plugin_dir_url(__FILE__) . '../resources/js/creditCard/lkn-wc-gateway-checkout-layout.js', array(), LKN_WC_CIELO_VERSION, false);
-            
+            wp_localize_script('lkn-wc-gateway-credit-checkout-layout', 'lknCieloRestSettings', array(
+                'rest_url' => esc_url_raw(rest_url()),
+                'nonce'    => wp_create_nonce('wp_rest'),
+            ));
+
             // Verificar se os ícones de marca do cartão devem ser exibidos
             $show_card_brand_icons = isset($this->settings['show_card_brand_icons']) ? $this->settings['show_card_brand_icons'] : 'yes';
             
@@ -134,8 +141,15 @@ final class LknWcCieloCreditBlocks extends AbstractPaymentMethodType
         if (function_exists('WC') && WC()->session) {
             WC()->session->set('lkn_cielo_credit_installment', '1');
             WC()->session->set('lkn_cielo_debit_installment', '1');
-            // Força sempre Credit na inicialização para ambos gateways
-            WC()->session->set('lkn_cielo_debit_card_type', 'Credit');
+            // Não forçar 'Credit' cegamente: respeita o card_type_mode do gateway
+            // de débito para não aplicar taxa como crédito quando está em 'only_debit'.
+            // Recurso PRO: sem licença ativa cai para 'both' (ignora valor salvo).
+            $debit_settings = get_option('woocommerce_lkn_cielo_debit_settings', array());
+            $debit_card_type_mode = (LknWcCieloHelper::is_pro_license_active() && isset($debit_settings['card_type_mode']))
+                ? $debit_settings['card_type_mode']
+                : 'both';
+            $debit_default_card_type = 'only_debit' === $debit_card_type_mode ? 'Debit' : 'Credit';
+            WC()->session->set('lkn_cielo_debit_card_type', $debit_default_card_type);
         }
 
         if (has_block('woocommerce/checkout') && !wp_script_is('lkn-installment-label', 'enqueued') && !wp_script_is('lkn-installment-label', 'done')) {
@@ -205,7 +219,7 @@ final class LknWcCieloCreditBlocks extends AbstractPaymentMethodType
                 'cardExpiryDate' => __('Expiry Date', 'lkn-wc-gateway-cielo'),
                 'securityCode' => __('Security Code', 'lkn-wc-gateway-cielo'),
                 'installments' => __('Installments', 'lkn-wc-gateway-cielo'),
-                'cardHolder' => __('Card Holder Name', 'lkn-wc-gateway-cielo'),
+                'cardHolder' => __('Name on Card', 'lkn-wc-gateway-cielo'),
                 // translators: %1$d is the number of installments, %2$s is the installment amount
                 'installmentText' => __('%1$dx of %2$s', 'lkn-wc-gateway-cielo'),
                 'cashPayment' => __('(cash payment)', 'lkn-wc-gateway-cielo'),

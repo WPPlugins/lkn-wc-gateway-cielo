@@ -101,6 +101,7 @@
   function lknWCCieloShowInstallments() {
     const installmentShow = $('#lkn_cielo_3ds_installment_show')
     const installmentRow = $('#lkn-cc-dc-installment-row')
+    const saveCardRow = $('#lkn-save-debit-credit-card-row')
     const typeCard = $('#lkn_cc_type')
 
     if (installmentShow && installmentRow && typeCard.length) {
@@ -112,9 +113,27 @@
           installmentRow.hide()
           installmentShow.val('no')
         }
+        // Esconder checkbox de salvar cartão para débito
+        if (saveCardRow.length) {
+          saveCardRow.hide()
+        }
+      } else if (cardType === 'Credit') {
+        // Para crédito, mostrar checkbox de salvar cartão
+        if (saveCardRow.length) {
+          saveCardRow.show()
+        }
       }
-      // Para cartão de crédito, não fazer nada aqui
+      // Para cartão de crédito, não fazer nada aqui com as parcelas
       // A visibilidade será controlada pela validação de opções em lknWCCieloLoadInstallments()
+    }
+  }
+
+  function lknWCCieloParseInstallmentInterest(value) {
+    try {
+      const parsed = JSON.parse(value)
+      return Array.isArray(parsed) ? parsed : []
+    } catch (e) {
+      return []
     }
   }
 
@@ -140,7 +159,10 @@
       
       // Definir o valor correto do tipo de cartão da sessão PRIMEIRO
       if (typeof lknWCCielo3dsAjax !== 'undefined' && lknWCCielo3dsAjax.current_card_type) {
-        typeCard.val(lknWCCielo3dsAjax.current_card_type)
+        // Only apply if the option actually exists (e.g. skip 'Credit' when only 'Debit' is present)
+        if (typeCard.find('option[value="' + lknWCCielo3dsAjax.current_card_type + '"]').length) {
+          typeCard.val(lknWCCielo3dsAjax.current_card_type)
+        }
       }
       
       // Depois chamar showInstallments com o valor correto
@@ -152,7 +174,7 @@
     }
 
     if (lknInstallmentInterest) {
-      lknInstallmentInterest = JSON.parse(lknInstallmentInterest.value)
+      lknInstallmentInterest = lknWCCieloParseInstallmentInterest(lknInstallmentInterest.value)
     }
 
     if (lknInstallmentMin) {
@@ -190,8 +212,8 @@
 
         // Se a versão PRO está ativa, usar cálculo complexo
         if (typeof lknWCCielo3ds !== 'undefined' && lknWCCielo3ds.licenseResult) {
-          let installmentBase = (subtotalShipping - discountsTotal) / i
-          finalInstallment = installmentBase + feesTotal + taxesTotal
+          let installmentBase = (subtotalShipping - discountsTotal + feesTotal + taxesTotal) / i
+          finalInstallment = installmentBase
           let hasCustomConfig = false
           for (let t = 0; t < lknInstallmentInterest.length; t++) {
             const installmentObj = lknInstallmentInterest[t]
@@ -201,13 +223,13 @@
                 hasCustomConfig = true
               } else if (installmentObj.interest) {
                 const interestAmount = (subtotalShipping - discountsTotal) + ((subtotalShipping) * (installmentObj.interest / 100))
-                const interestInstallment = (interestAmount / i) + feesTotal + taxesTotal
+                const interestInstallment = (interestAmount + feesTotal + taxesTotal) / i
                 formatedInstallment = new Intl.NumberFormat('pt-br', { style: 'currency', currency: 'BRL' }).format(interestInstallment)
                 text = document.createTextNode(i + 'x de ' + formatedInstallment + ' (' + installmentObj.interest + '% de juros)')
                 hasCustomConfig = true
               } else if (installmentObj.discount) {
                 const discountAmount = (subtotalShipping - discountsTotal) - ((subtotalShipping) * (installmentObj.discount / 100))
-                const discountInstallment = (discountAmount / i) + feesTotal + taxesTotal
+                const discountInstallment = (discountAmount + feesTotal + taxesTotal) / i
                 formatedInstallment = new Intl.NumberFormat('pt-br', { style: 'currency', currency: 'BRL' }).format(discountInstallment)
                 text = document.createTextNode(i + 'x de ' + formatedInstallment + ' (' + installmentObj.discount + '% de desconto)')
                 hasCustomConfig = true
@@ -231,7 +253,7 @@
 
         const checkValue = (typeof lknWCCielo3ds !== 'undefined' && lknWCCielo3ds.licenseResult) ?
           subtotalShipping : (subtotalShipping - discountsTotal + feesTotal + taxesTotal)
-        if ((checkValue / (i + 1)) < lknInstallmentMin) {
+        if ((checkValue / i) < lknInstallmentMin) {
           addOption = false
         }
 
@@ -252,6 +274,7 @@
 
       // Controlar visibilidade baseado no tipo de cartão e opções válidas
       const installmentRow = document.getElementById('lkn-cc-dc-installment-row')
+      const saveCardRow = document.getElementById('lkn-save-debit-credit-card-row')
       const installmentShow = $('#lkn_cielo_3ds_installment_show')
       const typeCard = $('#lkn_cc_type')
       
@@ -259,7 +282,7 @@
         const cardType = typeCard.val()
         
         if (cardType === 'Credit') {
-          // Para crédito, só mostrar se há múltiplas opções válidas
+          // Para crédito, só mostrar parcelas se há múltiplas opções válidas
           if (validOptions > 1) {
             installmentRow.style.display = ''
             if (installmentShow) {
@@ -271,11 +294,21 @@
               installmentShow.val('no')
             }
           }
+          
+          // Para crédito, sempre mostrar checkbox de salvar cartão
+          if (saveCardRow) {
+            saveCardRow.style.display = ''
+          }
         } else {
-          // Para débito ou outros, sempre esconder
+          // Para débito ou outros, sempre esconder parcelas e checkbox
           installmentRow.style.display = 'none'  
           if (installmentShow) {
             installmentShow.val('no')
+          }
+          
+          // Esconder checkbox de salvar cartão para débito
+          if (saveCardRow) {
+            saveCardRow.style.display = 'none'
           }
         }
       }

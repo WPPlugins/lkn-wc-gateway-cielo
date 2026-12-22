@@ -25,6 +25,19 @@ final class LknWcCieloPix extends WC_Payment_Gateway
     private $instructions;
     private $debug;
 
+    /**
+     * Frase padrão da description do PIX, sempre em inglês.
+     *
+     * Serve apenas como chave de comparação: o valor salvo na option é
+     * comparado com esta constante para detectar o "valor padrão" herdado de
+     * versões antigas (que gravavam o literal em inglês). A versão exibida é
+     * sempre obtida por get_default_description(), que passa por __() e
+     * acompanha o idioma do WordPress.
+     *
+     * @var string
+     */
+    private const DEFAULT_DESCRIPTION = 'After the purchase is completed, the PIX will be generated and made available for payment!';
+
     public function __construct()
     {
         $this->id = 'lkn_wc_cielo_pix';
@@ -64,13 +77,94 @@ final class LknWcCieloPix extends WC_Payment_Gateway
         // Define user set variables.
 
         $this->title = $this->get_option('title');
-        $this->description = $this->get_option('description');
+        // O textarea do admin mostra o valor de $this->settings: quando o que está
+        // salvo é a frase padrão (vazia ou o literal em inglês das versões
+        // antigas), exibe a versão traduzida sem gravar nada no banco.
+        $this->sync_default_description_display();
+        $this->description = $this->get_pix_description();
         $this->debug = $this->get_option('debug');
         $this->instructions = $this->get_option('instructions', $this->description);
         $this->log = new WC_Logger();
 
         if (function_exists('get_plugins')) {
             add_action('admin_enqueue_scripts', array($this, 'admin_load_script'));
+        }
+    }
+
+    /**
+     * Versão traduzida da description padrão do PIX.
+     *
+     * Resolvida a cada request por __(), então acompanha o locale do
+     * WordPress (site em pt_BR recebe português, em_US recebe inglês).
+     *
+     * @return string
+     */
+    private function get_default_description(): string
+    {
+        return __('After the purchase is completed, the PIX will be generated and made available for payment!', 'lkn-wc-gateway-cielo');
+    }
+
+    /**
+     * Description do PIX exibida no checkout, sempre no idioma do site.
+     *
+     * O valor padrão nunca precisa estar persistido: quando não há descrição
+     * salva (ou quando o que está salvo é a frase padrão em inglês, gravada por
+     * versões antigas), a frase é resolvida por __() a cada request. Assim a
+     * tradução fica dinâmica e não congela o idioma no banco.
+     *
+     * @return string
+     */
+    public function get_pix_description(): string
+    {
+        $saved = trim((string) $this->get_option('description', ''));
+
+        if ('' === $saved || self::DEFAULT_DESCRIPTION === $saved) {
+            return $this->get_default_description();
+        }
+
+        return $saved;
+    }
+
+    /**
+     * Normaliza a description antes de persistir.
+     *
+     * Qualquer valor que represente "usar a frase padrão" (vazio, o literal em
+     * inglês ou a própria frase já traduzida) é gravado como string vazia, para
+     * não congelar o idioma do site dentro da option.
+     *
+     * @param mixed $value Valor recebido do formulário.
+     * @return string
+     */
+    private function normalize_description($value): string
+    {
+        $value = trim((string) $value);
+
+        if ('' === $value || self::DEFAULT_DESCRIPTION === $value || $this->get_default_description() === $value) {
+            return '';
+        }
+
+        return $value;
+    }
+
+    /**
+     * Exibe a frase padrão da description já traduzida no formulário do admin.
+     *
+     * Altera apenas $this->settings (memória, usado para renderizar o campo);
+     * nunca toca na option. O valor padrão continua sem ser persistido, então o
+     * idioma exibido acompanha o locale do WordPress.
+     *
+     * @return void
+     */
+    private function sync_default_description_display(): void
+    {
+        if (! is_admin() || ! is_array($this->settings)) {
+            return;
+        }
+
+        $saved = isset($this->settings['description']) ? trim((string) $this->settings['description']) : '';
+
+        if ('' === $saved || self::DEFAULT_DESCRIPTION === $saved) {
+            $this->settings['description'] = $this->get_default_description();
         }
     }
 
@@ -91,22 +185,14 @@ final class LknWcCieloPix extends WC_Payment_Gateway
                 'isProActive' => $pro_plugin_exists && $pro_plugin_active ? true : false,
             ));
 
-            if (isset($_GET['section']) && sanitize_text_field(wp_unslash($_GET['section'])) === 'lkn_wc_cielo_pix') {
-                wp_enqueue_script('LknCieloPixSettingsPix', LKN_WC_GATEWAY_CIELO_URL . 'resources/js/admin/lkn-settings-pix.js', array(), $this->version, false);
-
-                wp_localize_script(
-                    'LknCieloPixSettingsPix',
-                    'lknCieloProSettingsVars',
-                    array(
-                        'proOnly' => __('Available only in PRO', 'lkn-wc-gateway-cielo'),
-                    )
-                );
-            }
             wp_enqueue_script('LknCieloPixSettingsLayoutScript', LKN_WC_GATEWAY_CIELO_URL . 'resources/js/admin/lkn-wc-gateway-admin-layout.js', array('jquery'), $this->version, false);
             $gateway_settings = $this->settings;
             wp_localize_script('LknCieloPixSettingsLayoutScript', 'lknWcCieloTranslationsInput', array(
                 'modern' => __('Modern version', 'lkn-wc-gateway-cielo'),
                 'standard' => __('Standard version', 'lkn-wc-gateway-cielo'),
+                'becomePRO' => __('PRO', 'lkn-wc-gateway-cielo'),
+                // Tooltip do selo "PRO" (mesmo texto em todos os gateways).
+                'availableOnlyInPro' => __('Available only in PRO', 'lkn-wc-gateway-cielo'),
                 'enable' => __('Enable', 'lkn-wc-gateway-cielo'),
                 'disable' => __('Disable', 'lkn-wc-gateway-cielo'),
                 'analytics_url' => admin_url('admin.php?page=wc-admin&path=%2Fanalytics%2Fcielo-transactions'),
@@ -115,14 +201,16 @@ final class LknWcCieloPix extends WC_Payment_Gateway
                 'site_domain' => home_url(),
                 'gateway_id' => $this->id,
                 'version_free' => LKN_WC_CIELO_VERSION,
-                'version_pro' => is_plugin_active('lkn-cielo-api-pro/lkn-cielo-api-pro.php') ? LKN_CIELO_API_PRO_VERSION : 'N/A'
+                'version_pro' => (is_plugin_active('lkn-cielo-api-pro/lkn-cielo-api-pro.php') && defined('LKN_CIELO_API_PRO_VERSION')) ? LKN_CIELO_API_PRO_VERSION : 'N/A',
+                'isProValid' => LknWcCieloHelper::is_pro_license_active()
             ));
             wp_enqueue_style('lkn-admin-cielo-layout', LKN_WC_GATEWAY_CIELO_URL . 'resources/css/frontend/lkn-admin-layout.css', array(), $this->version, 'all');
             wp_enqueue_script('LknCieloPixClearButtonScript', LKN_WC_GATEWAY_CIELO_URL . '/resources/js/admin/lkn-clear-logs-button.js', array('jquery'), $this->version, false);
             wp_localize_script('LknCieloPixClearButtonScript', 'lknWcCieloTranslations', array(
-                'clearLogs' => __('Limpar Logs', 'lkn-wc-gateway-cielo'),
+                'clearLogs' => __('Clear Logs', 'lkn-wc-gateway-cielo'),
                 'sendConfigs' => __('Wordpress Support', 'lkn-wc-gateway-cielo'),
-                'alertText' => __('Deseja realmente deletar todos logs dos pedidos?', 'lkn-wc-gateway-cielo'),
+                'sendConfigsPro' => __('Available only in the PRO plan.', 'lkn-wc-gateway-cielo'),
+                'alertText' => __('Do you really want to delete all order logs?', 'lkn-wc-gateway-cielo'),
                 'production' => __('Use this in the live store to charge real payments.', 'lkn-wc-gateway-cielo'),
                 'sandbox' => __('Use this for testing purposes in the Cielo sandbox environment.', 'lkn-wc-gateway-cielo'),
                 'enable' => __('Enable', 'lkn-wc-gateway-cielo'),
@@ -168,9 +256,14 @@ final class LknWcCieloPix extends WC_Payment_Gateway
                 'default'     => __('After the purchase is completed, the PIX will be generated and made available for payment!', 'lkn-wc-gateway-cielo'),
                 'description' => __('Payment method description that the customer will see on your checkout.', 'lkn-wc-gateway-cielo'),
                 'desc_tip'    => __('Additional info shown next to the payment method.', 'lkn-wc-gateway-cielo'),
-                'custom_attributes' => array(
-                    'required' => 'required',
-                    'data-title-description' => __('Additional info shown next to the payment method.', 'lkn-wc-gateway-cielo'),
+                'custom_attributes' => array_merge(
+                    array(
+                        'required' => 'required',
+                        'data-title-description' => __('Additional info shown next to the payment method.', 'lkn-wc-gateway-cielo'),
+                    ),
+                    // Selo "PRO" no título do campo; com a licença ativa o valor do
+                    // lojista é editável e persistido (ver process_admin_options()).
+                    LknWcCieloHelper::is_pro_license_active() ? array() : array('lkn-is-pro' => 'true')
                 ),
             ),
             'env' => array(
@@ -215,10 +308,11 @@ final class LknWcCieloPix extends WC_Payment_Gateway
                     'completed'  => _x('Completed', 'Order status', 'lkn-wc-gateway-cielo'),
                 ),
                 'default'     => 'processing',
-                'description' => esc_attr__('Opção para definir automaticamente o status do pedido após confirmação do pagamento por este gateway.', 'lkn-wc-gateway-cielo'),
-                'desc_tip'    => esc_attr__('Escolha o status que será atribuído automaticamente após a confirmação do pagamento.', 'lkn-wc-gateway-cielo'),
+                'description' => esc_attr__('Option to automatically set the order status after payment confirmation through this gateway.', 'lkn-wc-gateway-cielo'),
+                'desc_tip'    => esc_attr__('Choose the status that will be assigned automatically after payment confirmation.', 'lkn-wc-gateway-cielo'),
                 'custom_attributes' => array(
-                    'data-title-description' => esc_attr__('Define automaticamente o status do pedido após pagamento.', 'lkn-wc-gateway-cielo'),
+                    'data-title-description' => esc_attr__('Automatically sets the order status after payment.', 'lkn-wc-gateway-cielo'),
+                    'lkn-is-pro' => 'true',
                 ),
             ),
             'pix_layout' => array(
@@ -229,10 +323,11 @@ final class LknWcCieloPix extends WC_Payment_Gateway
                     'standard' => __('Standard', 'lkn-wc-gateway-cielo'),
                     'new'      => __('New', 'lkn-wc-gateway-cielo'),
                 ),
-                'description' => __('Selecione o layout do PIX que o cliente verá no checkout.', 'lkn-wc-gateway-cielo'),
-                'desc_tip'    => __('Escolha entre o layout padrão ou o novo layout para o PIX.', 'lkn-wc-gateway-cielo'),
+                'description' => __('Select the PIX layout the customer will see at checkout.', 'lkn-wc-gateway-cielo'),
+                'desc_tip'    => __('Choose between the standard layout or the new layout for PIX.', 'lkn-wc-gateway-cielo'),
                 'custom_attributes' => array(
-                    'data-title-description' => __('Layout do PIX mostrado para o cliente no checkout.', 'lkn-wc-gateway-cielo'),
+                    'data-title-description' => __('PIX layout shown to the customer at checkout.', 'lkn-wc-gateway-cielo'),
+                    'lkn-is-pro' => 'true',
                 ),
             ),
             'layout_location' => array(
@@ -243,25 +338,43 @@ final class LknWcCieloPix extends WC_Payment_Gateway
                     'top'    => __('Top', 'lkn-wc-gateway-cielo'),
                     'bottom' => __('Bottom', 'lkn-wc-gateway-cielo'),
                 ),
-                'description' => __('Selecione a posição onde o layout PIX será exibido na página de checkout.', 'lkn-wc-gateway-cielo'),
-                'desc_tip'    => __('Defina se o layout PIX aparece no topo ou rodapé do checkout.', 'lkn-wc-gateway-cielo'),
+                'description' => __('Select the position where the PIX layout will be displayed on the checkout page.', 'lkn-wc-gateway-cielo'),
+                'desc_tip'    => __('Set whether the PIX layout appears at the top or bottom of the checkout.', 'lkn-wc-gateway-cielo'),
                 'custom_attributes' => array(
-                    'data-title-description' => __('Posição do layout PIX na página de checkout.', 'lkn-wc-gateway-cielo'),
+                    'data-title-description' => __('Position of the PIX layout on the checkout page.', 'lkn-wc-gateway-cielo'),
+                    'lkn-is-pro' => 'true',
                 ),
             ),
             'show_button' => array(
-                'title' => esc_attr__('Botão Gerar PIX', 'lkn-wc-gateway-cielo'),
+                'title' => esc_attr__('Generate PIX Button', 'lkn-wc-gateway-cielo'),
                 'type' => 'checkbox',
-                'desc_tip' => esc_attr__('Exibe o botão "Finalizar e Gerar PIX" no checkout.', 'lkn-wc-gateway-cielo'),
-                'description' => esc_attr__('Exibe o botão "Finalizar e Gerar PIX" no checkout.', 'lkn-wc-gateway-cielo'),
+                'desc_tip' => esc_attr__('Displays the "Finish and Generate PIX" button at checkout.', 'lkn-wc-gateway-cielo'),
+                'description' => esc_attr__('Displays the "Finish and Generate PIX" button at checkout.', 'lkn-wc-gateway-cielo'),
                 'default' => 'no',
                 'custom_attributes' => array(
-                    'data-title-description' => __('Exibe um botão adicional para gerar o PIX', 'lkn-wc-gateway-cielo'),
+                    'data-title-description' => __('Displays an additional button to generate the PIX', 'lkn-wc-gateway-cielo'),
                     'disabled' => 'disabled',
+                    'lkn-is-pro' => 'true',
                 ),
 
             ),
+            'abecs_norms' => array(
+                'title'       => esc_attr__('ABECS standard messages', 'lkn-wc-gateway-cielo'),
+                'type'        => 'checkbox',
+                'label'       => __('Enable ABECS-standard return messages', 'lkn-wc-gateway-cielo'),
+                'default'     => LknWcCieloHelper::is_abecs_enabled($this->id) ? 'yes' : 'no',
+                'description' => __('Default: enabled when the PRO license is active.', 'lkn-wc-gateway-cielo'),
+                'desc_tip'    => __('Use the official Cielo (ABECS) return messages instead of the default messages.', 'lkn-wc-gateway-cielo'),
+                'custom_attributes' => array_merge(
+                    array(
+                        'data-title-description' => __('Use the official Cielo (ABECS) return messages. Disable to keep the previous default messages.', 'lkn-wc-gateway-cielo'),
+                    ),
+                    ! LknWcCieloHelper::is_pro_license_active() ? array('lkn-is-pro' => 'true') : array()
+                ),
+            ),
         );
+
+        $this->form_fields['invoice_fee_discount'] = LknWCCieloInvoiceSection::field();
 
         // Developer/Debug section
         $this->form_fields += array(
@@ -288,28 +401,31 @@ final class LknWcCieloPix extends WC_Payment_Gateway
             ),
         );
 
-        // PRO section (send configs)
+        // Support section (send configs). No plano gratuito o botão continua visível,
+        // porém decorativo (cinza/desabilitado, com selo PRO) — recurso do plano PRO.
         $pro_plugin_active = LknWcCieloHelper::is_pro_license_active();
-        if ($pro_plugin_active) {
-            $this->form_fields['send_configs'] = array(
-                'title' => __('WhatsApp Support', 'lkn-wc-gateway-cielo'),
-                'type'  => 'button',
-                'id'    => 'sendConfigs',
-                'description' => __('Enable Debug Mode and click Save Changes to get quick support via WhatsApp.', 'lkn-wc-gateway-cielo'),
-                'desc_tip' => null,
-                'custom_attributes' => array(
+        $this->form_fields['send_configs'] = array(
+            'title' => __('WhatsApp Support', 'lkn-wc-gateway-cielo'),
+            'type'  => 'button',
+            'id'    => 'sendConfigs',
+            'description' => __('Enable Debug Mode and click Save Changes to get quick support via WhatsApp.', 'lkn-wc-gateway-cielo'),
+            'desc_tip' => null,
+            'disabled' => ! $pro_plugin_active,
+            'custom_attributes' => array_merge(
+                array(
                     'merge-top' => "woocommerce_{$this->id}_debug",
                     'data-title-description' => __('Send the settings for this payment method to WordPress Support.', 'lkn-wc-gateway-cielo')
-                )
-            );
-        }
+                ),
+                ! $pro_plugin_active ? array('lkn-pro-badge' => 'true') : array()
+            )
+        );
 
         // Logs section (order logs and clear logs)
         $this->form_fields += array(
             'show_order_logs' => array(
-                'title'   => __('Visualizar Log no Pedido', 'lkn-wc-gateway-cielo'),
+                'title'   => __('View Order Log', 'lkn-wc-gateway-cielo'),
                 'type'    => 'checkbox',
-                'label'   => __('Habilita visualização do log da transação dentro do pedido.', 'lkn-wc-gateway-cielo'),
+                'label'   => __('Enables viewing the transaction log within the order.', 'lkn-wc-gateway-cielo'),
                 'default' => 'no',
                 'description' => __('Displays Cielo transaction logs inside WooCommerce order details.', 'lkn-wc-gateway-cielo'),
                 'desc_tip' => __('Useful for quickly viewing payment log data without accessing the system log files.', 'lkn-wc-gateway-cielo'),
@@ -318,7 +434,7 @@ final class LknWcCieloPix extends WC_Payment_Gateway
                 )
             ),
             'clear_order_records' => array(
-                'title' => __('Limpar logs nos Pedidos', 'lkn-wc-gateway-cielo'),
+                'title' => __('Clear Order Logs', 'lkn-wc-gateway-cielo'),
                 'type'  => 'button',
                 'id'    => 'clearOrderLogs',
                 'class' => 'woocommerce-save-button components-button is-primary',
@@ -339,18 +455,50 @@ final class LknWcCieloPix extends WC_Payment_Gateway
 
         $customConfigs = apply_filters('lkn_wc_cielo_get_custom_configs', array(), $this->id);
 
-        if (! empty($customConfigs) && is_array($customConfigs)) {
-            $this->form_fields = array_merge($this->form_fields, $customConfigs);
+        if (LknWcCieloHelper::is_pro_license_active()) {
+            if (! empty($customConfigs) && is_array($customConfigs)) {
+                $this->form_fields = array_merge($this->form_fields, $customConfigs);
+            }
+        } else {
+            $this->form_fields = array_merge($this->form_fields, $this->get_fake_pro_fields($customConfigs));
         }
+
+    }
+
+    public function generate_lkn_invoice_fee_html($key, $data)
+    {
+        return LknWCCieloInvoiceSection::render($key, $data);
+    }
+
+    /**
+     * Campos PRO do PIX em modo "fake": mesmos campos do PRO (chave propria
+     * _fake e selo PRO). Inerte: nao grava nada nas opcoes reais.
+     *
+     * @param array $customConfigs
+     * @return array
+     */
+    private function get_fake_pro_fields($customConfigs): array
+    {
+        $lock = array('lkn-pro-badge' => 'true');
+        $fields = array();
+
+        if (isset($customConfigs['license'])) {
+            $fields['license'] = $customConfigs['license'];
+            if (isset($customConfigs['validate_license'])) {
+                $fields['validate_license'] = $customConfigs['validate_license'];
+            }
+        }
+
+                return $fields;
     }
 
     public function payment_fields(): void
     {
         wp_enqueue_style('lknWCGatewayCieloFixIconsStyle', plugin_dir_url(__FILE__) . '../resources/css/frontend/lkn-fix-icons-styles.css', array(), $this->version, 'all');
-        $description = $this->get_option('description', __('After the purchase is completed, the PIX will be generated and made available for payment!', 'lkn-wc-gateway-cielo'));
+        $description = $this->get_pix_description();
         echo "
             <div style=\"text-align:center;font-weight: bold;\">
-                <p>" . esc_attr($description) . "</p>
+                <p>" . esc_html($description) . "</p>
             </div>
         ";
 
@@ -361,8 +509,8 @@ final class LknWcCieloPix extends WC_Payment_Gateway
 
         if (
             (
-                is_array($wcbcf_settings) &&
-                "0" === $wcbcf_settings['person_type'] ||
+                (is_array($wcbcf_settings) && isset($wcbcf_settings['person_type']) &&
+                "0" === $wcbcf_settings['person_type']) ||
                 ! is_plugin_active('woocommerce-extra-checkout-fields-for-brazil/woocommerce-extra-checkout-fields-for-brazil.php')
             ) &&
             (
@@ -529,6 +677,14 @@ final class LknWcCieloPix extends WC_Payment_Gateway
             $order->update_meta_data('_wc_cielo_qrcode_string', $response['response']['qrcodeString']);
             $order->update_meta_data('_wc_cielo_qrcode_payment_id', $response['response']['paymentId']);
 
+            // Salvar metadados de exibição (padronizado com Credit/Debit)
+            $order->update_meta_data('_lkn_used_card_brand', 'PIX');
+            $order->update_meta_data('_lkn_used_card_last4', '');
+            $order->update_meta_data('_lkn_tid', $response['response']['paymentId']);
+            $order->update_meta_data('_lkn_installments', 1);
+            $order->update_meta_data('_lkn_card_type', 'Pix');
+            if (isset($response['response']['status'])) $order->update_meta_data('_lkn_payment_status', $response['response']['status']);
+
             LknWcCieloHelper::saveTransactionMetadata($order, $response, $response['response']['qrcodeString'], 'N/A', $fullName, 1, $amount, $currency, 'PIX', $merchantId, $merchantSecret, $merchantOrderId, $order_id, 'N/A', null, 'Pix', 'N/A', $this, 'N/A', 'N/A', 'N/A', 'N/A', $response['response']['paymentId']);
             $order->save();
         } catch (Exception $err) {
@@ -559,7 +715,7 @@ final class LknWcCieloPix extends WC_Payment_Gateway
             LknWcCieloHelper::saveTransactionMetadata($order, $customErrorResponse, 'N/A', 'N/A', $fullName, 1, $amount, $currency, 'PIX', $merchantId, $merchantSecret, $merchantOrderId, $order_id, 'N/A', null, 'Pix', 'N/A', $this, 'N/A', 'N/A', 'N/A', 'N/A', 'N/A');
             $order->save();
 
-            throw new Exception(esc_attr(__('PIX Payment Failed', 'lkn-wc-gateway-cielo')));
+            $this->add_error(__('PIX Payment Failed', 'lkn-wc-gateway-cielo'));
         }
     }
 
@@ -725,9 +881,18 @@ final class LknWcCieloPix extends WC_Payment_Gateway
 
         if ($saved) {
 
+            // A description só é editável com o PRO instalado e a licença ativa.
+            // Os valores são comparados já normalizados: o textarea do admin
+            // mostra a frase padrão traduzida, então comparar as strings cruas
+            // acusaria alteração em todo salvamento.
             $new_description = $this->get_option('description');
-            if ($new_description !== $old_description && !empty($old_description) && !empty($new_description)) {
-                $this->update_option('description', $old_description);
+            $old_normalized = $this->normalize_description($old_description);
+            $new_normalized = $this->normalize_description($new_description);
+
+            if (! LknWcCieloHelper::is_pro_license_active() && $old_normalized !== $new_normalized) {
+                // Sem licença o campo volta ao estado original: restaura o valor
+                // anterior e avisa que a alteração não foi aceita.
+                $this->update_option('description', $old_normalized);
 
                 // Mostra a mensagem de erro
                 add_action('admin_notices', function () {
@@ -736,7 +901,10 @@ final class LknWcCieloPix extends WC_Payment_Gateway
                         </div>';
                 });
             } else {
-                $this->update_option('description', 'After the purchase is completed, the PIX will be generated and made available for payment!');
+                // Com licença vale o valor do lojista; sem licença, quando não
+                // houve tentativa de alteração, apenas normaliza a frase padrão
+                // para string vazia (ela é resolvida por __() no checkout).
+                $this->update_option('description', $new_normalized);
             }
 
             $new_payment_complete_status = $this->get_option('payment_complete_status');

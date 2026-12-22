@@ -17,7 +17,15 @@ require_once __DIR__ . '/vendor/autoload.php';
  * Rename this for your plugin and update it as you release new versions.
  */
 if (! defined('LKN_WC_CIELO_VERSION')) {
-    define('LKN_WC_CIELO_VERSION', '1.30.4');
+    define('LKN_WC_CIELO_VERSION', '1.39.3');
+}
+
+/**
+ * Versão mínima do plugin PRO compatível com esta versão do free.
+ * Usada para avisar (e forçar atualização) quando o PRO está desatualizado.
+ */
+if (! defined('LKN_WC_CIELO_MIN_PRO_VERSION')) {
+    define('LKN_WC_CIELO_MIN_PRO_VERSION', '1.31.0');
 }
 
 if (! defined('LKN_WC_CIELO_FILE')) {
@@ -33,7 +41,7 @@ if (! defined('LKN_WC_GATEWAY_CIELO_DIR_URL')) {
 }
 
 if (! defined('LKN_WC_GATEWAY_CIELO_BASENAME')) {
-    define('LKN_WC_GATEWAY_CIELO_BASENAME', 'wc_cielo_payment_gateway/lkn-wc-gateway-cielo.php');
+    define('LKN_WC_GATEWAY_CIELO_BASENAME', 'lkn-wc-gateway-cielo/lkn-wc-gateway-cielo.php');
 }
 
 if (! defined('LKN_WC_GATEWAY_CIELO_URL')) {
@@ -49,7 +57,7 @@ if (! defined('LKN_WC_CIELO_TRANSLATION_PATH')) {
 }
 
 if (! defined('LKN_WC_CIELO_FILE_BASENAME')) {
-    define('LKN_WC_CIELO_FILE_BASENAME', 'wc_cielo_payment_gateway/lkn-wc-gateway-cielo.php');
+    define('LKN_WC_CIELO_FILE_BASENAME', 'lkn-wc-gateway-cielo/lkn-wc-gateway-cielo.php');
 }
 
 if (! defined('LKN_WC_CIELO_BASE_FILE')) {
@@ -57,7 +65,7 @@ if (! defined('LKN_WC_CIELO_BASE_FILE')) {
 }
 
 if (! defined('LKN_WC_CIELO_WPP_NUMBER')) {
-    define('LKN_WC_CIELO_WPP_NUMBER', '551135223406');
+    define('LKN_WC_CIELO_WPP_NUMBER', '5516996537244');
 }
 
 /**

@@ -169,9 +169,16 @@ final class LknWCCieloPayment
      */
     private function define_admin_hooks(): void
     {
-        $this->loader->add_action('admin_notices', $this, 'lkn_admin_notice');
+        // Aviso de recomendação do antifraude: classe própria com ação AJAX
+        // exclusiva do Cielo (a antiga era compartilhada com o woo-rede). A option
+        // de dispensa é compartilhada: fechar em um silencia os dois para sempre.
+        $fraud_notice = new LknWCCieloFraudNotice();
+        $this->loader->add_action('admin_enqueue_scripts', $fraud_notice, 'enqueue_assets');
+        $this->loader->add_action('admin_notices', $fraud_notice, 'maybe_render_notice');
+        $this->loader->add_action('wp_ajax_' . LknWCCieloFraudNotice::AJAX_DISMISS, $fraud_notice, 'dismiss_notice');
         $this->loader->add_filter('plugin_action_links_' . LKN_WC_CIELO_FILE_BASENAME, $this, 'lkn_wc_cielo_plugin_row_meta', 10, 2);
         $this->loader->add_filter('plugin_action_links_' . LKN_WC_CIELO_FILE_BASENAME, $this, 'lkn_wc_cielo_plugin_row_meta_pro', 10, 2);
+        $this->loader->add_filter('plugin_row_meta', $this, 'lkn_wc_cielo_changelog_link', 99, 2);
         $this->loader->add_action('lkn_schedule_check_free_pix_payment_hook', LknWcCieloRequest::class, 'check_payment', 10, 2);
         $this->loader->add_action('lkn_remove_custom_cron_job_hook', LknWcCieloRequest::class, 'lkn_remove_custom_cron_job', 10, 2);
         
@@ -181,13 +188,250 @@ final class LknWCCieloPayment
         
         // Admin settings card for specific sections
         $this->loader->add_action('admin_enqueue_scripts', $this, 'setup_admin_settings_card');
+
+        // Campo "Taxa ou Desconto": instala/ativa o plugin Invoice via AJAX e
+        // exibe o resultado (notice) após o redirect.
+        $this->loader->add_action('admin_enqueue_scripts', LknWCCieloInvoiceSection::class, 'enqueue_assets');
+        $this->loader->add_action('admin_notices', LknWCCieloInvoiceSection::class, 'maybe_render_notice');
+        $this->loader->add_action('wp_ajax_lkn_cielo_install_invoice_plugin', LknWCCieloInvoiceSection::class, 'ajax_install');
+
+        // O campo também aparece nos gateways PIX e Boleto exclusivos do PRO:
+        // a lógica vive aqui (no gratuito), junto com o plugin Invoice.
+        foreach (array('lkn_cielo_pix', 'lkn_cielo_boleto') as $cielo_pro_gateway_id) {
+            $this->loader->add_filter(
+                'woocommerce_settings_api_form_fields_' . $cielo_pro_gateway_id,
+                $this,
+                'add_invoice_fee_field_to_pro_gateway'
+            );
+        }
+        $this->loader->add_filter('woocommerce_generate_lkn_invoice_fee_html', $this, 'render_invoice_fee_field', 10, 4);
         
         // AJAX hooks for admin functionality
         $this->loader->add_action('wp_ajax_lkn_cielo_clear_order_logs', $this->lknWcGatewayCieloEndpoint, 'ajax_clear_order_logs');
+        $this->loader->add_action('wp_ajax_lkn_cielo_test_bin', $this->lknWcGatewayCieloEndpoint, 'ajax_test_bin');
         
         // Partial capture hooks centralized
         $this->loader->add_action('woocommerce_order_item_add_action_buttons', $this, 'add_partial_capture_button');
         $this->loader->add_action('wp_ajax_lkn_cielo_partial_capture', $this, 'handle_partial_capture_ajax');
+
+        // ABECS é recurso PRO: ao salvar as configurações, força 'no' no banco
+        // quando não há licença ativa (cobre o caso de HTML manipulado).
+        foreach (array('lkn_cielo_credit', 'lkn_cielo_debit', 'lkn_wc_cielo_pix', 'lkn_cielo_google_pay') as $cielo_gateway_id) {
+            $this->loader->add_filter(
+                'woocommerce_settings_api_sanitized_fields_' . $cielo_gateway_id,
+                $this,
+                'enforce_abecs_pro_only'
+            );
+        }
+
+        // Recursos PRO do cartão (tipo de cartão, layout moderno, parcelas e extras):
+        // força os padrões no banco quando não há licença ativa. Cobre tanto o HTML
+        // manipulado quanto os campos "fake" replicados no formulário (chaves *_fake).
+        foreach (array('lkn_cielo_credit', 'lkn_cielo_debit') as $cielo_gateway_id) {
+            $this->loader->add_filter(
+                'woocommerce_settings_api_sanitized_fields_' . $cielo_gateway_id,
+                $this,
+                'enforce_pro_features_only'
+            );
+        }
+
+        // Migração: normaliza valores legados de layout do gateway de débito
+        // ('yes' → 'modern', 'no' → 'standard') para o novo campo de 3 opções
+        // (standard/modern/compact). Roda apenas com licença PRO ativa.
+        $this->loader->add_action('admin_init', $this, 'migrate_cielo_debit_checkout_layout');
+
+        // Aviso + tela de atualização do PRO (padrão woo-better/shipping-simulator).
+        // Aparece quando o PRO está INSTALADO (ativo ou não) e desatualizado, e
+        // atualiza o PRO pelo endpoint de update (json + zip).
+        $pro_update_notice = new LknWCCieloProUpdateNotice();
+        $this->loader->add_action('admin_menu', $pro_update_notice, 'register_screen');
+        // Compartilha o slug da tela de onboarding com os demais plugins LKN,
+        // para que nenhum redirecione a partir de uma tela de onboarding.
+        $this->loader->add_filter('lkn_admin_onboarding_screens', $pro_update_notice, 'register_onboarding_screen');
+        $this->loader->add_action('admin_head', $pro_update_notice, 'remove_admin_notices', 0);
+        // Trata o ✕ da tela de atualização (dismiss permanente) — precisa rodar
+        // no admin_init, antes do admin-header já enviado pela página.
+        $this->loader->add_action('admin_init', $pro_update_notice, 'maybe_handle_dismiss');
+        $this->loader->add_action('admin_init', $pro_update_notice, 'maybe_redirect');
+        $this->loader->add_action('admin_enqueue_scripts', $pro_update_notice, 'enqueue_assets');
+        $this->loader->add_action('admin_notices', $pro_update_notice, 'maybe_render_notice');
+        $this->loader->add_action('wp_ajax_lkn_cielo_force_update_pro', $pro_update_notice, 'ajax_update_pro');
+        $this->loader->add_action('wp_ajax_lkn_cielo_dismiss_pro_update', $pro_update_notice, 'ajax_dismiss');
+
+        // E-mail para os administradores quando a atualização automática do FREE
+        // está habilitada e o PRO continua instalado e desatualizado.
+        $pro_update_email = new LknWCCieloProUpdateEmail();
+        $this->loader->add_action('admin_init', $pro_update_email, 'maybe_send');
+    }
+
+    /**
+     * Injeta o campo "Taxa ou Desconto" nos gateways PIX e Boleto do PRO.
+     *
+     * @param array $fields Campos do gateway.
+     * @return array
+     */
+    public function add_invoice_fee_field_to_pro_gateway($fields)
+    {
+        if (! is_array($fields) || isset($fields['invoice_fee_discount'])) {
+            return $fields;
+        }
+
+        $result = array();
+
+        foreach ($fields as $key => $value) {
+            if ('developer' === $key && ! isset($result['invoice_fee_discount'])) {
+                $result['invoice_fee_discount'] = LknWCCieloInvoiceSection::field();
+            }
+
+            $result[$key] = $value;
+        }
+
+        if (! isset($result['invoice_fee_discount'])) {
+            $result['invoice_fee_discount'] = LknWCCieloInvoiceSection::field();
+        }
+
+        return $result;
+    }
+
+    /**
+     * Renderiza o campo "Taxa ou Desconto" quando o gateway não tem o método
+     * gerador próprio (caso dos gateways PIX e Boleto do PRO).
+     *
+     * @param string $html    HTML já calculado.
+     * @param string $key     Chave do campo.
+     * @param array  $data    Dados do campo.
+     * @param object $gateway Instância do gateway.
+     * @return string
+     */
+    public function render_invoice_fee_field($html, $key, $data, $gateway)
+    {
+        if ('' !== $html) {
+            return $html;
+        }
+
+        return LknWCCieloInvoiceSection::render($key, $data);
+    }
+
+    /**
+     * Force PRO-only card settings back to defaults when the PRO license is not active.
+     *
+     * Runs during the gateway settings save (WooCommerce Settings API) for the credit
+     * and debit gateways. Guarantees that no PRO feature stays enabled in the database
+     * when there is no active license — covering tampered HTML and the replicated
+     * "fake" fields (which use separate *_fake keys and are otherwise inert).
+     *
+     * @param array $settings Sanitized gateway settings about to be saved.
+     * @return array
+     */
+    public function enforce_pro_features_only($settings)
+    {
+        if (! is_array($settings) || LknWcCieloHelper::is_pro_license_active()) {
+            return $settings;
+        }
+
+        $settings['card_type_mode'] = 'both';
+        $settings['hide_card_type_selector'] = 'no';
+        $settings['checkout_layout'] = 'no';
+        $settings['brand_validation'] = 'no';
+        $settings['show_cardholder_name'] = 'no';
+        $settings['input_validation_compatibility'] = 'no';
+        $settings['capture'] = 'yes';
+        $settings['installment_min'] = '5,00';
+        $settings['interest_or_discount'] = 'interest';
+        $settings['installment_limit'] = '12';
+        $settings['installment_interest'] = 'no';
+        $settings['installment_discount'] = 'no';
+        $settings['show_card_brand_icons'] = 'yes';
+        $settings['implant_css'] = '';
+        $settings['payment_complete_status'] = 'processing';
+        // Reembolso automático no cancelamento é PRO: sem licença volta a 'no'.
+        $settings['auto_refund_on_cancel'] = 'no';
+        $settings['auto_complete'] = '0';
+        $settings['elementor_checkout_compatibility'] = 'no';
+        $settings['zero_auth_validation'] = 'no';
+        $settings['retry_payments'] = 'no';
+        $settings['retry_interval'] = 6;
+        $settings['save_card_token'] = 'disabled';
+        for ($c = 1; $c <= 18; ++$c) {
+            $settings[$c . 'x'] = '0';
+            $settings[$c . 'x_discount'] = '0';
+        }
+
+        // Remove os campos "fake" (chaves *_fake) para não persistir valores inertes no banco.
+        foreach (array_keys($settings) as $key) {
+            if ('_fake' === substr($key, -5)) {
+                unset($settings[$key]);
+            }
+        }
+
+        // Seção "Fields" (label/placeholder por layout) é recurso PRO: não persiste
+        // sem licença (evita manter personalizações que não teriam efeito).
+        $settings['fields_template'] = 'standard';
+        foreach (array_keys($settings) as $key) {
+            if (0 === strpos($key, 'field_label_') || 0 === strpos($key, 'field_placeholder_')) {
+                unset($settings[$key]);
+            }
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Force the ABECS option back to "no" when the PRO license is not active.
+     *
+     * Runs during the gateway settings save (WooCommerce Settings API). Guarantees
+     * the feature stays disabled in the database even if the field was enabled by
+     * tampering with the rendered HTML.
+     *
+     * @param array $settings Sanitized gateway settings about to be saved.
+     * @return array
+     */
+    public function enforce_abecs_pro_only($settings)
+    {
+        if (is_array($settings) && ! LknWcCieloHelper::is_pro_license_active()) {
+            $settings['abecs_norms'] = 'no';
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Normaliza valores legados do layout do gateway de débito.
+     *
+     * O campo "Layout" do gateway de débito passou a usar os valores
+     * standard/modern/compact. Lojas que já tinham 'yes' (moderno) ou 'no'
+     * (padrão) salvos precisam migrar, senão o novo <select> não mostraria a
+     * opção correta e um novo save poderia rebaixar o layout silenciosamente.
+     *
+     * Executa apenas com licença PRO ativa (sem licença o valor já é forçado a
+     * 'no' por enforce_pro_features_only()). Idempotente: depois de migrar, o
+     * valor deixa de casar com o mapa e nada mais é gravado.
+     *
+     * @return void
+     */
+    public function migrate_cielo_debit_checkout_layout(): void
+    {
+        if (! LknWcCieloHelper::is_pro_license_active()) {
+            return;
+        }
+
+        $option_key = 'woocommerce_lkn_cielo_debit_settings';
+        $settings = get_option($option_key);
+
+        if (! is_array($settings) || ! isset($settings['checkout_layout'])) {
+            return;
+        }
+
+        $map = array(
+            'yes' => 'modern',
+            'no'  => 'standard',
+        );
+
+        $current = $settings['checkout_layout'];
+        if (is_string($current) && isset($map[$current])) {
+            $settings['checkout_layout'] = $map[$current];
+            update_option($option_key, $settings);
+        }
     }
 
     /**
@@ -218,8 +462,6 @@ final class LknWCCieloPayment
 
         $this->loader->add_action('wp_ajax_lkn_get_recent_cielo_orders', $this, 'ajax_get_recent_cielo_orders');
         $this->loader->add_action('wp_ajax_nopriv_lkn_get_recent_cielo_orders', $this, 'ajax_get_recent_cielo_orders');
-
-        $this->loader->add_action('wp_ajax_lkn_dismiss_fraud_notice', $this, 'ajax_dismiss_fraud_notice');
 
         $this->loader->add_action('woocommerce_review_order_after_order_total', $this, 'display_payment_installment_info');
     }
@@ -256,6 +498,13 @@ final class LknWCCieloPayment
 
         // Definir parcela na sessão
         WC()->session->set($payment_method . '_installment', $installment);
+
+        // Garante que o método de pagamento escolhido fique na sessão para o cálculo de fees.
+        // Necessário no checkout em Blocks (Store API), que não grava 'chosen_payment_method'
+        // durante a navegação — só na finalização do pedido. Como $payment_method já foi
+        // validado acima para ser apenas 'lkn_cielo_credit' ou 'lkn_cielo_debit', a fee
+        // continua restrita aos gateways Cielo.
+        WC()->session->set('chosen_payment_method', $payment_method);
 
         // Verificar e definir tipo de cartão se fornecido
         $response_data = array(
@@ -377,7 +626,7 @@ final class LknWCCieloPayment
                     switch ($interest_or_discount) {
                         case 'discount':
                             if (isset($settings['installment_discount']) && $settings['installment_discount'] === 'yes') {
-                                $installment = WC()->session->get($chosen_payment_method . '_installment');
+                                $installment = WC()->session->get($chosen_payment_method . '_installment', '1');
                                 if (isset($installment) && $installment > 0) {
                                     $installment_rate_key = $installment . 'x_discount';
                                     $installment_rate = isset($settings[$installment_rate_key]) ? $settings[$installment_rate_key] : 0;
@@ -417,7 +666,7 @@ final class LknWCCieloPayment
                             break;
                         case 'interest':
                             if (isset($settings['installment_interest']) && $settings['installment_interest'] === 'yes') {
-                                $installment = WC()->session->get($chosen_payment_method . '_installment');
+                                $installment = WC()->session->get($chosen_payment_method . '_installment', '1');
                                 if (isset($installment) && $installment > 0) {
                                     $installment_rate_key = $installment . 'x';
                                     $installment_rate = isset($settings[$installment_rate_key]) ? $settings[$installment_rate_key] : 0;
@@ -494,8 +743,8 @@ final class LknWCCieloPayment
             }
         }
 
-        // Obter a parcela selecionada da sessão
-        $installment = WC()->session->get($chosen_payment_method . '_installment');
+        // Obter a parcela selecionada da sessão (default 1x quando ainda não definida)
+        $installment = WC()->session->get($chosen_payment_method . '_installment', '1');
 
         if (!$installment || $installment <= 0) {
             return;
@@ -634,13 +883,29 @@ final class LknWCCieloPayment
 
             wp_enqueue_script('lknCieloForWoocommerceCard', LKN_WC_GATEWAY_CIELO_DIR_URL . 'resources/js/admin/lkn-woocommerce-admin-card.js', array('jquery'), LKN_WC_CIELO_VERSION, false);
             wp_enqueue_style('lknCieloForWoocommerceCard', LKN_WC_GATEWAY_CIELO_DIR_URL . 'resources/css/frontend/lkn-woocommerce-admin-card.css', array(), LKN_WC_CIELO_VERSION, 'all');
-            wp_enqueue_script('lknCieloForWoocommerceProSettings', LKN_WC_GATEWAY_CIELO_DIR_URL . 'resources/js/admin/lkn-settings-pro-fields.js', array(), LKN_WC_CIELO_VERSION, false);
 
+            // Dependências visuais dos campos "fake" dos recursos PRO (showcase free).
+            // Só faz sentido quando não há licença PRO ativa (é quando os fakes existem).
+            if (! LknWcCieloHelper::is_pro_license_active()) {
+                wp_enqueue_script('lknCieloFakeProFields', LKN_WC_GATEWAY_CIELO_DIR_URL . 'resources/js/admin/lkn-fake-pro-fields.js', array('jquery', 'wp-i18n'), LKN_WC_CIELO_VERSION, true);
+                wp_set_script_translations('lknCieloFakeProFields', 'lkn-wc-gateway-cielo');
+                wp_localize_script(
+                    'lknCieloFakeProFields',
+                    'lknFakeProFieldsI18n',
+                    array(
+                        'notice' => __('The features marked with the PRO badge are a preview in the free plan. You can adjust them freely to explore them, but they only take effect with an active PRO license.', 'lkn-wc-gateway-cielo'),
+                    )
+                );
+            }
+
+            // Variáveis usadas pelos cartões promocionais do admin (mesmo padrão do plugin Rede).
             wp_localize_script(
-                'lknCieloForWoocommerceProSettings',
-                'lknCieloProSettingsVars',
+                'lknCieloForWoocommerceCard',
+                'lknCieloCardVars',
                 array(
-                    'proOnly' => __('Available only in PRO', 'lkn-wc-gateway-cielo'),
+                    'plugin_slug' => 'invoice-payment-for-woocommerce',
+                    'install_nonce' => wp_create_nonce('install-plugin_invoice-payment-for-woocommerce'),
+                    'invoice_plugin_installed' => is_plugin_active('invoice-payment-for-woocommerce/invoice-payment-for-woocommerce.php'),
                 )
             );
 
@@ -727,27 +992,6 @@ final class LknWCCieloPayment
     }
 
     /**
-     * Show admin notice for fraud detection plugin
-     */
-    public function lkn_admin_notice(): void
-    {
-        // Verificar se usuario já dispensou a notificação
-        $notice_dismissed = get_option('lkn_fraud_notice_dismissed', 'no');
-        
-        if ($notice_dismissed === 'no' && !file_exists(WP_PLUGIN_DIR . '/fraud-detection-for-woocommerce/fraud-detection-for-woocommerce.php') && (!is_plugin_active('integration-rede-for-woocommerce/integration-rede-for-woocommerce.php') && !is_plugin_active('woo-rede/integration-rede-for-woocommerce.php'))) {
-            // Enfileirar script para dismiss da notificação
-            wp_enqueue_script('lkn-cielo-dismiss-notice', LKN_WC_GATEWAY_CIELO_DIR_URL . 'resources/js/admin/lkn-dismiss-fraud-notice.js', array('jquery'), LKN_WC_CIELO_VERSION, true);
-            wp_localize_script('lkn-cielo-dismiss-notice', 'lknCieloDismissNotice', array(
-                'ajax_url' => admin_url('admin-ajax.php'),
-                'nonce' => wp_create_nonce('lkn_dismiss_fraud_notice_nonce'),
-                'action' => 'lkn_dismiss_fraud_notice'
-            ));
-            
-            require LKN_WC_GATEWAY_CIELO_DIR . 'includes/views/notices/LknWcCieloDownloadNotice.php';
-        }
-    }
-
-    /**
      * Declare WooCommerce Blocks compatibility
      */
     public function wcEditorBlocksActive(): void
@@ -825,6 +1069,25 @@ final class LknWCCieloPayment
 
         // Adicione o novo link ao array de metadados do plugin
         $plugin_meta[] = $new_meta_link;
+
+        return $plugin_meta;
+    }
+
+    /**
+     * Link para o changelog do plugin na lista de plugins (após "Ver detalhes").
+     */
+    public function lkn_wc_cielo_changelog_link($plugin_meta, $plugin_file)
+    {
+        if ($plugin_file !== LKN_WC_CIELO_FILE_BASENAME) {
+            return $plugin_meta;
+        }
+
+        $plugin_meta[] = sprintf(
+            // translators: %1$s is the changelog URL, %2$s is the changelog text
+            '<a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a>',
+            esc_url('https://br.wordpress.org/plugins/lkn-wc-gateway-cielo/#developers'),
+            'Changelog'
+        );
 
         return $plugin_meta;
     }
@@ -934,7 +1197,7 @@ final class LknWCCieloPayment
             'pro_version' => 'https://www.linknacional.com.br/wordpress/woocommerce/cielo/?utm=plugin-cielo-free-transaction',
             'site_domain' => home_url(),
             'version_free' => LKN_WC_CIELO_VERSION,
-            'version_pro' => is_plugin_active('lkn-cielo-api-pro/lkn-cielo-api-pro.php') ? LKN_CIELO_API_PRO_VERSION : 'N/A'
+            'version_pro' => (is_plugin_active('lkn-cielo-api-pro/lkn-cielo-api-pro.php') && defined('LKN_CIELO_API_PRO_VERSION')) ? LKN_CIELO_API_PRO_VERSION : 'N/A'
         ));
 
         // Registra e enfileira o CSS da versão React
@@ -965,7 +1228,7 @@ final class LknWCCieloPayment
         // Item Cielo Transações
         $cielo_item = array(
             'id'       => 'woocommerce-analytics-cielo-transactions',
-            'title'    => __('Cielo Transações', 'lkn-wc-gateway-cielo'),
+            'title'    => __('Cielo Transactions', 'lkn-wc-gateway-cielo'),
             'parent'   => 'woocommerce-analytics',
             'path'     => '/analytics/cielo-transactions',
             'icon'     => 'dashicons-chart-bar',
@@ -1296,33 +1559,6 @@ final class LknWCCieloPayment
         
         if ($gateway && method_exists($gateway, 'add_partial_capture_button')) {
             $gateway->add_partial_capture_button($order_id);
-        }
-    }
-
-    /**
-     * AJAX handler to dismiss fraud detection notice
-     */
-    public function ajax_dismiss_fraud_notice()
-    {
-        // Verificar nonce de segurança
-        if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), 'lkn_dismiss_fraud_notice_nonce')) {
-            wp_send_json_error(array('message' => __('Security check failed', 'lkn-wc-gateway-cielo')));
-            return;
-        }
-
-        // Verificar permissões de usuário
-        if (!current_user_can('manage_options')) {
-            wp_send_json_error(array('message' => __('Insufficient permissions', 'lkn-wc-gateway-cielo')));
-            return;
-        }
-
-        // Atualizar opção para dispensar a notificação
-        $updated = update_option('lkn_cielo_fraud_notice_dismissed', 'yes');
-
-        if ($updated) {
-            wp_send_json_success(array('message' => __('Notice dismissed successfully', 'lkn-wc-gateway-cielo')));
-        } else {
-            wp_send_json_error(array('message' => __('Failed to dismiss notice', 'lkn-wc-gateway-cielo')));
         }
     }
 

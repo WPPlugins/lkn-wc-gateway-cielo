@@ -17,7 +17,8 @@
  * @author Link Nacional
  * 
  * Used with: lkn-cielo-debit-payment-fields-modern-layout.php
- * CSS Support: lkn-cielo-modern-layout.css
+ *            lkn-cielo-debit-payment-fields-compact-layout.php
+ * CSS Support: lkn-cielo-modern-layout.css / lkn-cielo-compact-layout.css
  */
 
 (function() {
@@ -26,68 +27,73 @@
     let isInitialized = false;
     let cardNumberInput = null;
     let brandIcons = null;
-    
-    // Card brand detection patterns (converted from PHP regex)
-    const cardPatterns = [
-        {
-            name: 'visa',
-            regex: /^4[0-9]{2,15}$/
-        },
-        {
-            name: 'elo',
-            regex: /^(431274|438935|451416|457393|4576|457631|457632|504175|627780|636297|636368|636369|(6503[1-3])|(6500(3[5-9]|4[0-9]|5[0-1]))|(6504(0[5-9]|1[0-9]|2[0-9]|3[0-9]))|(650(48[5-9]|49[0-9]|50[0-9]|51[1-9]|52[0-9]|53[0-7]))|(6505(4[0-9]|5[0-9]|6[0-9]|7[0-9]|8[0-9]|9[0-8]))|(6507(0[0-9]|1[0-8]))|(6507(2[0-7]))|(650(90[1-9]|91[0-9]|920))|(6516(5[2-9]|6[0-9]|7[0-9]))|(6550(0[0-9]|1[1-9]))|(6550(2[1-9]|3[0-9]|4[0-9]|5[0-8]))|(506(699|77[0-8]|7[1-6][0-9))|(509([0-9][0-9][0-9])))/
-        },
-        {
-            name: 'hipercard',
-            regex: /^(606282|3841)\d{0,13}$/
-        },
-        {
-            name: 'diners',
-            regex: /^3(?:0[0-5]|[68][0-9])[0-9]{0,11}$/
-        },
-        {
-            name: 'discover',
-            regex: /^6(?:011|5[0-9]{2})[0-9]{0,12}$/
-        },
-        {
-            name: 'jcb',
-            regex: /^(?:2131|1800|35\d{2})\d{0,11}$/
-        },
-        {
-            name: 'aura',
-            regex: /^50[0-9]{2,17}$/
-        },
-        {
-            name: 'amex',
-            regex: /^3[47][0-9]{2,13}$/
-        },
-        {
-            name: 'mastercard',
-            regex: /^5[1-5]\d{0,14}$|^2(?:2(?:2[1-9]|[3-9]\d)|[3-6]\d\d|7(?:[01]\d|20))\d{0,12}$/
+    let debounceTimer = null;
+    let lastDetectedBrand = null;
+    let lastBinErrorShown = null;
+
+    /**
+     * Mostra o alerta de falha da consulta online (deduplicado por BIN).
+     * @param {string} bin - 6 primeiros dígitos do cartão
+     * @param {string} message - Mensagem vinda do servidor
+     */
+    function showBinErrorAlert(bin, message) {
+        if (bin === lastBinErrorShown) {
+            return;
         }
-    ];
+        lastBinErrorShown = bin;
+
+        if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+            window.alert(message || 'Could not validate the card with the card issuer. Please try again or use another card.');
+        }
+    }
     
     /**
-     * Detect card brand based on card number
-     * @param {string} number - Card number (cleaned)
-     * @returns {string|null} - Brand name or null if not found
+     * Fetch card brand from the REST endpoint.
+     * Com a validação online habilitada o endpoint consulta APENAS online; em
+     * falha ele devolve um erro, que exibimos como alerta. Com ela desabilitada
+     * o endpoint devolve a bandeira via consulta offline.
+     * @param {string} number - Card number
+     * @returns {Promise<object|null>}
      */
-    function detectCardBrand(number) {
+    function fetchCardBrand(number) {
         const cleanNumber = number.replace(/\s+/g, '');
         
-        // Need at least 6 digits to detect
         if (cleanNumber.length < 6) {
-            return null;
+            return Promise.resolve(null);
         }
         
-        // Test against each pattern
-        for (const pattern of cardPatterns) {
-            if (pattern.regex.test(cleanNumber)) {
-                return pattern.name;
+        // Detect REST URL + nonce
+        var restUrl = (typeof lknCieloRestSettings !== 'undefined' && lknCieloRestSettings.rest_url)
+            ? lknCieloRestSettings.rest_url
+            : (window.location.origin + '/wp-json/');
+        var nonce = (typeof lknCieloRestSettings !== 'undefined' && lknCieloRestSettings.nonce)
+            ? lknCieloRestSettings.nonce
+            : '';
+        
+        return fetch(restUrl + 'lknWCGatewayCielo/getCardBrand?number=' + encodeURIComponent(cleanNumber) + '&gateway=debit', {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json',
+                'X-WP-Nonce': nonce
             }
-        }
-        
-        return null;
+        })
+        .then(function(response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+        })
+        .then(function(data) {
+            if (data && data.error) {
+                showBinErrorAlert(cleanNumber.substring(0, 6), data.message);
+                return null;
+            }
+            if (data.status && data.brand) {
+                return data.brand;
+            }
+            return null;
+        })
+        .catch(function() {
+            return null;
+        });
     }
     
     /**
@@ -95,13 +101,13 @@
      * @param {string|null} detectedBrand - Brand name or null
      */
     function updateBrandIcons(detectedBrand) {
-        // Só manipular ícones se estiverem habilitados
-        if (typeof lknCieloDebitBrandConfig !== 'undefined' && lknCieloDebitBrandConfig.show_card_brand_icons !== 'yes') {
-            return; // Não manipular os ícones se não estiverem habilitados
-        }
-        
         if (!brandIcons || brandIcons.length === 0) {
             brandIcons = document.querySelectorAll('#cielo-debit-card-brands .card-brand-icon');
+        }
+        // Só manipular se houver ícones renderizados (o layout moderno só os
+        // renderiza quando habilitado; o compacto sempre os renderiza).
+        if (!brandIcons || brandIcons.length === 0) {
+            return;
         }
         
         brandIcons.forEach(icon => {
@@ -135,16 +141,31 @@
         const cardNumber = cardNumberInput.value;
         const cleanNumber = cardNumber.replace(/\s+/g, '');
         
-        // Só aplicar efeitos nos ícones se estiverem habilitados
-        if (typeof lknCieloDebitBrandConfig !== 'undefined' && lknCieloDebitBrandConfig.show_card_brand_icons === 'yes') {
+        // Só aplicar efeitos quando houver ícones de bandeira renderizados.
+        if (!brandIcons || brandIcons.length === 0) {
+            brandIcons = document.querySelectorAll('#cielo-debit-card-brands .card-brand-icon');
+        }
+        if (brandIcons && brandIcons.length > 0) {
             // Apply gray filter when user starts typing (1+ digits)
             if (cleanNumber.length >= 1 && cleanNumber.length < 6) {
                 // Gray out all brands when typing but not enough digits to detect
+                clearTimeout(debounceTimer);
                 applyGrayFilterToAll();
-            } else {
-                // Detect brand only when 6+ digits
-                const detectedBrand = detectCardBrand(cardNumber);
-                updateBrandIcons(detectedBrand);
+                return;
+            }
+            
+            // Debounce the REST call (only when 6+ digits)
+            if (cleanNumber.length >= 6) {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(function() {
+                    fetchCardBrand(cleanNumber).then(function(detectedBrand) {
+                        updateBrandIcons(detectedBrand);
+                    });
+                }, 500);
+            } else if (cleanNumber.length === 0) {
+                // Campo vazio: cancela consulta pendente e volta ao estado colorido
+                clearTimeout(debounceTimer);
+                updateBrandIcons(null);
             }
         }
         
@@ -155,9 +176,12 @@
      * Apply gray filter to all brand icons
      */
     function applyGrayFilterToAll() {
-        // Só manipular ícones se estiverem habilitados
-        if (typeof lknCieloDebitBrandConfig !== 'undefined' && lknCieloDebitBrandConfig.show_card_brand_icons !== 'yes') {
-            return; // Não manipular os ícones se não estiverem habilitados
+        if (!brandIcons || brandIcons.length === 0) {
+            brandIcons = document.querySelectorAll('#cielo-debit-card-brands .card-brand-icon');
+        }
+        // Só manipular se houver ícones renderizados.
+        if (!brandIcons || brandIcons.length === 0) {
+            return;
         }
         
         if (!brandIcons || brandIcons.length === 0) {
@@ -232,17 +256,25 @@
         if (wooSubmitBtn) {
             // Sync custom button with WooCommerce button state
             const syncButtonState = () => {
-                // Don't sync if button is in processing state (custom feedback)
-                if (cieloSubmitBtn.textContent === 'Processing...' && cieloSubmitBtn.style.backgroundColor === 'rgb(108, 117, 125)') {
+                // Durante um fluxo 3DS em andamento o botão é controlado pelo script
+                // de 3DS (lkn-dc-script). Não mexe para não destravá-lo cedo demais.
+                if (window.__lkn3DSInProgress) {
                     return;
                 }
-                
+                // Don't sync if button is in processing state (custom feedback)
+                if (cieloSubmitBtn.disabled && cieloSubmitBtn.textContent === 'Processing...' && cieloSubmitBtn.style.backgroundColor === 'rgb(108, 117, 125)') {
+                    return;
+                }
+
                 if (wooSubmitBtn.disabled) {
                     cieloSubmitBtn.disabled = true;
                     cieloSubmitBtn.textContent = wooSubmitBtn.textContent || 'Processing...';
                 } else {
                     cieloSubmitBtn.disabled = false;
-                    cieloSubmitBtn.textContent = cieloSubmitBtn.getAttribute('data-original-text') || 'Confirm Payment';
+                    cieloSubmitBtn.style.backgroundColor = '';
+                    cieloSubmitBtn.style.borderColor = '';
+                    cieloSubmitBtn.style.cursor = '';
+                    cieloSubmitBtn.textContent = cieloSubmitBtn.getAttribute('data-original-text') || 'Place order';
                 }
             };
             
@@ -254,6 +286,9 @@
             // Click handler - trigger WooCommerce submit with delay feedback
             cieloSubmitBtn.addEventListener('click', function(e) {
                 e.preventDefault();
+                if (window.__lkn3DSInProgress) {
+                    return;
+                }
                 if (!this.disabled && wooSubmitBtn && !wooSubmitBtn.disabled) {
                     // Immediate visual feedback
                     this.disabled = true;
@@ -268,13 +303,16 @@
                     // If no checkout error occurs, restore after 4 seconds
                     const restoreButton = () => {
                         setTimeout(() => {
-                            if (this.disabled) {
-                                this.disabled = false;
-                                this.style.backgroundColor = '';
-                                this.style.borderColor = '';
-                                this.style.cursor = '';
-                                this.textContent = this.getAttribute('data-original-text') || 'Confirm Payment';
+                            // Se o fluxo 3DS ainda está em andamento, NÃO restaura — o
+                            // script de 3DS cuida disso ao terminar (sucesso/falha).
+                            if (window.__lkn3DSInProgress) {
+                                return;
                             }
+                            this.disabled = false;
+                            this.style.backgroundColor = '';
+                            this.style.borderColor = '';
+                            this.style.cursor = '';
+                            this.textContent = this.getAttribute('data-original-text') || 'Place order';
                         }, 4000);
                     };
                     
@@ -302,7 +340,7 @@
                     cieloSubmitBtn.style.backgroundColor = '';
                     cieloSubmitBtn.style.borderColor = '';
                     cieloSubmitBtn.style.cursor = '';
-                    cieloSubmitBtn.textContent = cieloSubmitBtn.getAttribute('data-original-text') || 'Confirm Payment';
+                    cieloSubmitBtn.textContent = cieloSubmitBtn.getAttribute('data-original-text') || 'Place order';
                 }
                 syncButtonState();
             });

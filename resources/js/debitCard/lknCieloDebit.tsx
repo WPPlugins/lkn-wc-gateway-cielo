@@ -103,6 +103,26 @@ const lknDCContentCielo = (props) => {
     return formattedValue
   }
 
+  const onlyDigits = value => String(value == null ? '' : value).replace(/\D/g, '')
+
+  // Validade padronizada: só dígitos, sempre MM/AA (sem espaços). Mês de um dígito
+  // 2-9 vira 0X; mês > 12 é limitado a 12; ano com 4 dígitos é cortado para 2
+  // ("25/2035" -> "25/35").
+  const formatExpiryValue = value => {
+    const digits = onlyDigits(value)
+    let month = digits.slice(0, 2)
+    let year = digits.slice(2)
+    if (month.length === 1 && month >= '2' && month <= '9') {
+      month = '0' + month
+    } else if (month.length === 2 && parseInt(month, 10) > 12) {
+      month = '12'
+    }
+    if (year.length > 2) year = year.slice(-2)
+    return year.length ? month + '/' + year : month
+  }
+
+  const formatCvcValue = value => onlyDigits(value).slice(0, 4)
+
   const updatedebitObject = (key, value) => {
 
     switch (key) {
@@ -115,33 +135,24 @@ const lknDCContentCielo = (props) => {
 
         break
       case 'lkn_dc_expdate':
-        if (value.length > 7) return
-
-        // Verifica se o valor é uma data válida (MM/YY)
-        const isValidDate = /^\d{2}\/\d{2}$/.test(value);
-        if (!isValidDate) {
-          // Remove caracteres não numéricos
-          const cleanedValue = value?.replace(/\D/g, '');
-          let formattedValue = cleanedValue?.replace(/^(.{2})(.{2})$/, '$1 / $2');
-
-          // Se o tamanho da string for 6 (MMYYYY), formate para MM / YY
-          if (cleanedValue.length === 6) {
-            formattedValue = cleanedValue?.replace(/^(.{2})(.{2})(.{2})$/, '$1 / $3');
-          }
-
-          // Atualiza o estado
-          setdebitObject({
-            ...debitObject,
-            [key]: formattedValue
-          })
-        }
+        setdebitObject({
+          ...debitObject,
+          [key]: formatExpiryValue(value)
+        })
         return
       case 'lkn_dc_cvc':
-        if (value.length > 8) return
+        setdebitObject({
+          ...debitObject,
+          [key]: formatCvcValue(value)
+        })
+        return
       case 'lkn_dcno':
         if (value.length > 7) {
           var cardBin = value.replace(' ', '').substring(0, 6);
-          var url = wpApiSettings.root + 'lknWCGatewayCielo/checkCard?cardbin=' + cardBin;
+          var restUrl = (typeof window.lknCieloDebitConfig !== 'undefined' && window.lknCieloDebitConfig.rest_url)
+            ? window.lknCieloDebitConfig.rest_url
+            : (window.location.origin + '/wp-json/');
+          var url = restUrl + 'lknWCGatewayCielo/getCardBrand?number=' + encodeURIComponent(cardBin) + '&gateway=debit';
 
           if (cardBin !== cardBinState) {
             setCardBinState(cardBin);  // Mova o setCardBinState para antes da requisição
@@ -150,7 +161,7 @@ const lknDCContentCielo = (props) => {
               method: 'GET',
               headers: {
                 'Accept': 'application/json',
-                'X-WP-Nonce': wpApiSettings.nonce
+                'X-WP-Nonce': window.lknCieloDebitConfig.nonce
               }
             })
               .then(response => {
@@ -160,7 +171,7 @@ const lknDCContentCielo = (props) => {
                 return response.json();
               })
               .then(data => {
-                if ('Crédito' == data.CardType) {
+                if ('Credito' == data.cardType) {
                   setCardTypeOptions([
                     { key: 'Credit', label: lknDCTranslationsCielo.creditCard },
                   ]);
@@ -168,7 +179,7 @@ const lknDCContentCielo = (props) => {
                     ...prevState,
                     lkn_cc_type: 'Credit'
                   }));
-                } else if ('Débito' == data.CardType) {
+                } else if ('Debito' == data.cardType) {
                   setCardTypeOptions([
                     { key: 'Debit', label: lknDCTranslationsCielo.debitCard }
                   ]);
@@ -283,6 +294,7 @@ const lknDCContentCielo = (props) => {
             lkn_cielo_3ds_xid: paymentXid,
             lkn_cc_dc_installments: debitObject.lkn_cc_dc_installments,
             lkn_cc_type: debitObject.lkn_cc_type,
+            lkn_save_debit_credit_card: debitObject.lkn_save_debit_credit_card,
           },
         },
       };
@@ -439,6 +451,7 @@ const lknDCContentCielo = (props) => {
         label={lknDCTranslationsDebitCielo.cardNumber}
         value={debitObject.lkn_dcno}
         autocomplete="cc-number"
+        inputMode="numeric"
         onChange={(value) => {
           updatedebitObject('lkn_dcno', formatDebitCardNumber(value))
         }}
@@ -461,6 +474,7 @@ const lknDCContentCielo = (props) => {
         label={lknDCTranslationsDebitCielo.cardExpiryDate}
         value={debitObject.lkn_dc_expdate}
         autocomplete="cc-exp"
+        inputMode="numeric"
         onChange={(value) => {
           updatedebitObject('lkn_dc_expdate', value)
         }}
@@ -473,6 +487,7 @@ const lknDCContentCielo = (props) => {
         label={lknDCTranslationsDebitCielo.securityCode}
         value={debitObject.lkn_dc_cvc}
         autocomplete="cc-csc"
+        inputMode="numeric"
         onChange={(value) => {
           updatedebitObject('lkn_dc_cvc', value)
         }}
@@ -493,23 +508,23 @@ const lknDCContentCielo = (props) => {
         />
       )}
 
-      <wcComponents.CheckboxControl
-        id="lkn_save_debit_credit_card"
-        label="Salvar cartão para compra segura e rápida."
-        checked={debitObject.lkn_save_debit_credit_card || false}
-        onChange={isChecked => {
-          updatedebitObject('lkn_save_debit_credit_card', isChecked)
-        }}
-      />
-
-      <div style={{ marginBottom: '25px', width: '100%' }}></div>
+      {debitObject.lkn_cc_type === 'Credit' && (
+        <wcComponents.CheckboxControl
+          id="lkn_save_debit_credit_card"
+          label={lknDCTranslationsCielo.saveCard}
+          checked={debitObject.lkn_save_debit_credit_card || false}
+          onChange={isChecked => {
+            updatedebitObject('lkn_save_debit_credit_card', isChecked)
+          }}
+        />
+      )}
 
       <div style={{ display: 'flex', justifyContent: 'center' }}>
         <wcComponents.Button
           id="sendOrder"
           onClick={handleButtonClick}
         >
-          <span>Finalizar pedido</span>
+          <span>{lknDCTranslationsDebitCielo.completeOrder || 'Place order'}</span>
         </wcComponents.Button>
       </div>
 
@@ -521,7 +536,7 @@ const lknDCContentCielo = (props) => {
 
       <div>
         <input type="hidden" name="lkn_auth_enabled" className="bpmpi_auth" value="true" />
-        <input type="hidden" name="lkn_auth_enabled_notifyonly" className="bpmpi_auth_notifyonly" value="true" />
+        <input type="hidden" name="lkn_auth_enabled_notifyonly" className="bpmpi_auth_notifyonly" value="false" />
         <input type="hidden" name="lkn_auth_suppresschallenge" className="bpmpi_auth_suppresschallenge" value="false" />
         <input type="hidden" name="lkn_access_token" className="bpmpi_accesstoken" value={lknDCAccessTokenCielo} />
         <input type="hidden" name="lkn_expires_in" id="expires_in" value={lknDCAccessTokenExpiration} />
@@ -529,7 +544,7 @@ const lknDCContentCielo = (props) => {
         <input type="hidden" name="lkn_currency" className="bpmpi_currency" value="BRL" />
         <input type="hidden" size="50" id="lkn_cielo_3ds_value" name="lkn_amount" className="bpmpi_totalamount" value={lknDCTotalCartCielo} />
         <input type="hidden" size="2" name="lkn_installments" className="bpmpi_installments" value="1" />
-        <input type="hidden" name="lkn_payment_method" className="bpmpi_paymentmethod" value="Debit" />
+        <input type="hidden" name="lkn_payment_method" className="bpmpi_paymentmethod" value={debitObject.lkn_cc_type} />
         <input type="hidden" id="lkn_bpmpi_cardnumber" className="bpmpi_cardnumber" />
         <input type="hidden" id="lkn_bpmpi_expmonth" maxLength="2" name="lkn_card_expiry_month" className="bpmpi_cardexpirationmonth" />
         <input type="hidden" id="lkn_bpmpi_expyear" maxLength="4" name="lkn_card_expiry_year" className="bpmpi_cardexpirationyear" />
@@ -553,6 +568,13 @@ const lknDCContentCielo = (props) => {
         <input type="hidden" id="lkn_bpmpi_useraccount_authenticationmethod" name="lkn_card_useraccount_authenticationmethod" className="bpmpi_useraccount_authenticationmethod" value={lknDCAuthMethod} />
         <input type="hidden" size="45" id="lkn_bpmpi_device_ipaddress" name="lkn_card_device_ipaddress" className="bpmpi_device_ipaddress" value={lknDCClientIp} />
         <input type="hidden" size="7" id="lkn_bpmpi_device_channel" name="lkn_card_device_channel" className="bpmpi_device_channel" value="Browser" />
+        {/* Browser info fields for 3DS ELO compliance - populated by JS before bpmpi_authenticate() */}
+        <input type="hidden" id="lkn_bpmpi_device_useragent" name="lkn_card_device_useragent" className="bpmpi_device_useragent" />
+        <input type="hidden" id="lkn_bpmpi_device_screenwidth" name="lkn_card_device_screenwidth" className="bpmpi_device_screenwidth" />
+        <input type="hidden" id="lkn_bpmpi_device_screenheight" name="lkn_card_device_screenheight" className="bpmpi_device_screenheight" />
+        <input type="hidden" id="lkn_bpmpi_device_colordepth" name="lkn_card_device_colordepth" className="bpmpi_device_colordepth" />
+        <input type="hidden" id="lkn_bpmpi_device_timezone" name="lkn_card_device_timezone" className="bpmpi_device_timezone" />
+        <input type="hidden" id="lkn_bpmpi_device_javaenabled" name="lkn_card_device_javaenabled" className="bpmpi_device_javaenabled" />
         <input type="hidden" size="10" id="lkn_bpmpi_brand_establishment_code" name="lkn_card_brand_establishment_code" className="bpmpi_brand_establishment_code" value={lknDCBec} />
         <input type="hidden" id="lkn_cavv" name="lkn_cielo_3ds_cavv" value />
         <input type="hidden" id="lkn_eci" name="lkn_cielo_3ds_eci" value />
